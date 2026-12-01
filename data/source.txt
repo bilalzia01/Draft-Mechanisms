@@ -1,62 +1,63 @@
 DATA AND SOURCES
 
-Game outcomes and draft-pick values used in the simulations. NBA calibration
-uses game results; Elo ratings are excluded.
-
 NBA
 Data file: games.csv
 Data SHA-256: e625071eba27d8053815ceb2f1a2b5df3df336a60c75b8cbc393b3de25cfdb49
-25,295 source rows; seasons 2004-05 through 2024-25. Retrieved September 29, 2026.
-Source: Neil Paine's NBA Elo archive, pinned at commit
-37db89481b02cbdf5f7d0bc1e41271ebb11bd283:
+Rows: 25,295. Seasons: 2004-05 through 2024-25.
+Source: Neil Paine's NBA Elo archive, retrieved September 29, 2026.
 https://github.com/Neil-Paine-1/NBA-elo/blob/37db89481b02cbdf5f7d0bc1e41271ebb11bd283/NBA%20Elo%202025%20-%20nba_elo.csv
 Columns: date, season, neutral, playoff, team1, team2, score1, score2, is_home.
-Use non-playoff rows, one perspective per game (home, or alphabetically first
-team at neutral sites). Exclude NBA Cup finals: IND-LAL on 2023-12-09 and
-MIL-OKC on 2024-12-17. The early-game filter excludes the later Play-In rows.
+Calibration uses game results. Elo ratings are excluded.
+Keep non-playoff rows. Use the home team's row for each game. At neutral venues,
+use the team that comes first alphabetically. Exclude the NBA Cup finals:
+IND-LAL on 2023-12-09 and MIL-OKC on 2024-12-17.
+The early-game filter excludes Play-In games.
 
 MLB
-mlb-games.csv: 24,294 games; seasons 2015-2025, excluding 2020.
-Source: MLB Stats API, retrieved November 25, 2026; replace YYYY with the season:
+mlb-games.csv: 24,294 games from 2015-2025, excluding 2020.
+Source: MLB Stats API, retrieved November 25, 2026.
+Replace YYYY with the season:
 https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=YYYY&gameTypes=R
-Keep completed, non-tied regular-season games. Deduplicate suspended games by
-ID at the latest recorded completion date; reject conflicting outcomes.
+Keep completed regular-season games with a winner. For suspended games, keep
+the latest completion date for each game ID. Reject conflicting outcomes.
 SHA-256: 06d3ff520e12c714bacb259612b0d5e3239b06a08e6655ec340d5ab43dbcbcfc
 
 NHL
-nhl-games.csv: 11,480 games; seasons ending 2015-2025, excluding 2020 and 2021.
-Source: SportsDataverse, retrieved November 25, 2026; replace YYYY with the
-season-ending year:
+nhl-games.csv: 11,480 games from seasons ending 2015-2025, excluding 2020 and 2021.
+Source: SportsDataverse, retrieved November 25, 2026.
+Replace YYYY with the season-ending year:
 https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_YYYY.csv
-Keep final regular-season games; reject duplicate IDs and tied final scores.
-Overtime and shootout wins count as wins, not standings points.
+Keep final regular-season games. Reject duplicate IDs and tied final scores.
+Overtime and shootout wins count as wins.
 SHA-256: e15c7f181759052cefacc6534116213f624e94ad5e6f75cdb6cf4ea7318ba7a0
 
 MLB/NHL columns: season, id, date, home, away, outcome, neutral.
-Outcome is 1 for a home win and 0 otherwise; neutral is 0 or 1. Neutral flags
-use venue-name substrings (also game descriptions for MLB):
+Outcome is 1 for a home win and 0 for an away win. Neutral is 1 for a neutral
+venue and 0 otherwise. Mark neutral games when the venue name contains any term
+below. For MLB, also check the game description. Ignore letter case.
 MLB: tokyo, london, mexico, monterrey, hiram, san juan, sydney.
 NHL: czech, prague, o2, avicii, ericsson, globe, nokia, tampere, hartwall,
-sap garden, helsinki. Sort by date and numeric game ID within each season.
+sap garden, helsinki.
+Sort games by date and numeric game ID within each season.
 
 CALIBRATION SELECTION
-Keep a game only while both teams have fewer than 25 prior games (NBA/NHL)
-or 50 (MLB); every game updates the counts. Selected totals: NBA 7,674,
+Keep a game only if both teams have fewer than 25 prior games for NBA/NHL or
+50 for MLB. Update the counts after every game. Selected games: NBA 7,674,
 MLB 7,375, NHL 3,412. Early-season games may still include tanking.
 
 PICK VALUES
-pick-values.csv: 92 values, normalized to pick 1 = 1.
+pick-values.csv: 92 values. Pick 1 has value 1.
 SHA-256: 1aebdc14e3dc201c2352f7f8e811ab3ea0dc841d4fbbe65bf0ac81690725b8b7
 NBA: Aaron Barzilai, Assessing the Relative Value of Draft Position in the NBA
-Draft, Table 2, picks 1-30; published percentages divided by 100.
+Draft, Table 2. Use picks 1-30 and divide the published percentages by 100.
 https://82games.com/barzilai1.htm
-MLB: Craig Edwards, An Update on How to Value Draft Picks (April 5, 2019),
-picks 1-30; present-value estimates divided by $45.5 million.
+MLB: Craig Edwards, An Update on How to Value Draft Picks (April 5, 2019).
+Use picks 1-30 and divide the present-value estimates by $45.5 million.
 https://blogs.fangraphs.com/an-update-on-how-to-value-draft-picks/
-NHL: Michael Schuckers, 2016 Draft Pick Value Chart, slots 1-32 divided by
-1000; first-seven-season time-on-ice proxy, including historical slots 31-32.
+NHL: Michael Schuckers, 2016 Draft Pick Value Chart. Use slots 1-32 and divide
+by 1000. The values measure time on ice over the first seven seasons.
 https://www.statsportsconsulting.com/wp-content/uploads/DraftPickValueChart2016_Schuckers.pdf
-Valuations are held fixed at the published estimates.
+Hold valuations fixed at these published estimates.
 
 NBA DATA LICENSE
 License supplied with Neil Paine's NBA archive:
