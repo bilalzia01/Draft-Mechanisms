@@ -1,260 +1,171 @@
-#!/usr/bin/env python3
+"""Draw the full paper's eight simulation figures from generated results."""
 import argparse
 import csv
 import json
-import shutil
-import subprocess
+import os
 import tempfile
-from fractions import Fraction
 from pathlib import Path
 
+os.environ.setdefault('MPLCONFIGDIR', str(Path(tempfile.gettempdir())/'draft-mechanisms-mpl'))
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+import matplotlib.patheffects as pe
+from matplotlib.backends.backend_pdf import PdfPages
+import numpy as np
 
-OUTPUT_NAMES = (
-    "mmu-information-classes-population.pdf",
-    "mmu-nba-rules-population.pdf",
-)
-
-PREAMBLE = r"""\documentclass[10pt,border={0pt 5pt 0pt 2pt}]{standalone}
-\usepackage[T1]{fontenc}
-\usepackage{lmodern,microtype,amsmath,pgfplots,pgfplotstable}
-\usepgfplotslibrary{fillbetween}
-\pgfplotsset{compat=1.18}
-\definecolor{wfblue}{HTML}{176AA8}
-\definecolor{ordgreen}{HTML}{277C69}
-\definecolor{h2hred}{HTML}{B33C51}
-\definecolor{nbaochre}{HTML}{A57511}
-\definecolor{plotink}{HTML}{24303A}
-\definecolor{plotgray}{HTML}{6C737B}
-\pagestyle{empty}
-\setlength{\parindent}{0pt}
-\pgfplotsset{abstractaxis/.style={
- width=0.89\linewidth,height=2.82in,scale only axis,
- xmin=0,xmax=1,ymin=0,ymax=.75,
- xtick={0,.2,.4,.6,.8,1},ytick={0,.1,.2,.3,.4,.5,.6,.7},
- yticklabels={0\%,10\%,20\%,30\%,40\%,50\%,60\%,70\%},
- xlabel={Value of a win relative to the first pick, $\kappa$},
- ylabel={Probability of selecting the weakest team},
- axis lines=left,axis line style={plotgray!65},tick align=outside,
- ymajorgrids,grid style={black!10},
- tick label style={font=\sffamily\footnotesize},
- label style={font=\sffamily\footnotesize},
- legend style={font=\sffamily\scriptsize,draw=none,fill=none,cells={anchor=west}},
- every axis plot/.append style={no marks,line width=1.1pt},clip=false}}
-\begin{document}
-\begin{minipage}{7.2in}
-\centering
-"""
-
-POSTAMBLE = r"""\end{minipage}
-\end{document}
-"""
+COLORS={'mmu':'#1764a0','ordinal':'#27806b','full':'#ba415a','free':'#30343b',
+        'nba_2019_2026':'#d48721','nba_2027':'#8b66ad','mlb':'#d48721','nhl':'#d48721'}
+LABELS={'mmu':'MMU','ordinal':'Ordinal upper bound','full':'Full-information upper bound',
+        'free':'Unconstrained accuracy','nba_2019_2026':'NBA 2019-2026 lottery',
+        'nba_2027':'NBA 2027 lottery','mlb':'Simplified MLB lottery','nhl':'Simplified NHL lottery'}
+plt.rcParams.update({'font.family':'serif','mathtext.fontset':'dejavuserif','font.size':12,
+                     'axes.spines.top':False,'axes.spines.right':False,'pdf.fonttype':42})
 
 
-def _require(condition, message):
-    if not condition:
-        raise ValueError(message)
+def read(path):
+    result=json.loads(path.read_text())
+    if not result.get('complete'):
+        raise ValueError(f'Incomplete simulation: {path}')
+    return result
 
 
-def load_results(results):
-    results = Path(results)
-    try:
-        first = json.loads((results / "figure-1.json").read_text())
-        second = json.loads((results / "figure-2.json").read_text())
-    except (OSError, json.JSONDecodeError) as error:
-        raise ValueError(f"cannot read graph results from {results}: {error}") from error
-
-    _require(first.get("complete") is True, "figure-1.json is incomplete")
-    _require(second.get("complete") is True, "figure-2.json is incomplete")
-    _require(first.get("calibration_sha256") == second.get("calibration_sha256"),
-             "result files use different calibrations")
-    _require(first.get("n") == 30 and first.get("k") == 3,
-             "figure 1 requires 30 teams and three games per pair")
-    _require(second.get("n") == 30 and second.get("games_per_team") == 82,
-             "figure 2 requires 30 teams and 82 games per team")
-    _require(first.get("smoothing") is False and second.get("smoothing") is False,
-             "result files must contain unsmoothed curve values")
-    _require(first.get("mmu") and first.get("ordinal", {}).get("curve") and
-             first.get("full_information", {}).get("curve"),
-             "figure 1 is missing a plotted series")
-    _require(second.get("mmu") and set(second.get("rules", {})) == {"current", "upcoming"},
-             "figure 2 is missing a plotted series or NBA rule")
-    return first, second
+def line(ax,x,rows,name,bands):
+    y=np.array([r['mean'] for r in rows])
+    if bands and all('ci95' in r for r in rows):
+        interval=np.array([r['ci95'] for r in rows])
+        ax.fill_between(x,interval[:,0],interval[:,1],color=COLORS[name],alpha=.10)
+    extra=dict(marker='o',markersize=3.6,markerfacecolor='white',markevery=max(1,len(x)//10),
+               zorder=8,path_effects=[pe.Stroke(linewidth=3.5,foreground='white'),pe.Normal()]) if name=='free' else {}
+    handle,=ax.plot(x,y,color=COLORS[name],lw=2.5 if name=='mmu' else 2.1,
+                   ls=':' if name=='free' else '-',label=LABELS[name],**extra)
+    return handle
 
 
-def rule_annotations(second):
-    annotations = {}
-    for name in ("current", "upcoming"):
-        rule = second["rules"][name]
-        threshold = float(Fraction(rule["ic_threshold"]))
-        match = next(
-            (row for row in second["mmu"] if abs(row["kappa"] - threshold) < 1e-14),
-            None,
-        )
-        _require(match is not None, f"MMU curve omits the {name} IC threshold")
-        baseline = rule["estimate"]["accuracy"]
-        gain = match["accuracy"] - baseline
-        _require(abs(gain - rule["gain_at_ic_threshold"]["accuracy"]) < 1e-12,
-                 f"saved {name} gain does not match the plotted values")
-        annotations[name] = {
-            "threshold": threshold,
-            "nba_accuracy": baseline,
-            "mmu_accuracy": match["accuracy"],
-            "gain_pp": 100 * gain,
-        }
-    return annotations
+def comparison(result,bands):
+    intro='k' not in result
+    single=result['setting']=='single-pick'
+    maximum=1 if intro else .5
+    fig,ax=plt.subplots(figsize=(10,7.2))
+    title=('NBA: introduction comparison' if intro else
+           result['league'].upper()+(': single pick' if single else ': full draft'))
+    fig.suptitle(title,fontsize=17,y=.975)
+    subtitle=(f'{result["n"]} teams; {result["games_per_team"]} games per team' if intro else
+              f'{result["n"]} teams; {result["k"]} games per pair ({result["games_per_team"]} per team)')
+    ax.set_title(subtitle,fontsize=12,pad=16)
+    handles={};values=[]
+    for name in ('full','ordinal','mmu'):
+        if name not in result['curves']:continue
+        rows=result['curves'][name]
+        x=np.array([r['kappa'] for r in rows])
+        handles[name]=line(ax,x,rows,name,bands)
+        values.extend(r['mean'] for r in rows)
+    if 'free' in result:
+        handles['free']=line(ax,np.linspace(0,maximum,101),[result['free']]*101,'free',False)
+        values.append(result['free']['mean'])
+    for index,(name,row) in enumerate(result['lotteries'].items()):
+        y=row['score']['mean'];cutoff=row['ic']['cutoff'];values.append(y)
+        handles[name],=ax.plot([0,min(cutoff,maximum)],[y,y],ls='--',color=COLORS[name],lw=2.1)
+        if cutoff<=maximum:
+            ax.plot([cutoff,maximum],[y,y],ls='-',color=COLORS[name],lw=2.1)
+            ax.plot(cutoff,y,'o',color=COLORS[name],ms=4.5)
+            right=not single or cutoff>.4
+            ax.annotate(rf'Tanking-proof from $\kappa={cutoff:.4f}$',xy=(cutoff,y),
+                        xytext=(-7 if right else 7,-13),textcoords='offset points',
+                        ha='right' if right else 'left',va='top',fontsize=9,color=COLORS[name],
+                        bbox=dict(facecolor='white',alpha=.95,edgecolor='none',pad=1.5))
+        else:
+            ax.text(.97,.10,'Lottery is not tanking-proof in this range\n'+
+                    rf'Cutoff: $\kappa={cutoff:.4f}$',transform=ax.transAxes,
+                    ha='right',fontsize=9,color=COLORS[name])
+        if intro:
+            gain=100*row['gain_at_cutoff']['mean']
+            ax.annotate(f'MMU gain at cutoff: {gain:.1f} pp',xy=(.61,.29-index*.075),
+                        xycoords='axes fraction',color=COLORS[name],fontsize=10)
+    low,high=min(values),max(values);span=high-low
+    ax.set(xlim=(0,maximum),ylim=(0 if single else max(0,low-.08*span-.008),min(1.03,high+.1*span+.015)),
+           xlabel=r'Value of a win relative to the first pick, $\kappa$',
+           ylabel='Probability of selecting the weakest team' if single else 'Weighted expected draft value (pick 1 = 1)')
+    ax.grid(axis='y',alpha=.15)
+    order=[name for name in ['mmu','ordinal','full',*result['lotteries'],'free'] if name in handles]
+    fig.legend([handles[name] for name in order],[LABELS[name] for name in order],
+               ncol=2,loc='lower center',bbox_to_anchor=(.5,.065),frameon=False,
+               columnspacing=2.5,handlelength=3.2,fontsize=11)
+    fig.text(.5,.027,'Lottery curves: dashed = not tanking-proof; solid = tanking-proof.',ha='center',fontsize=9,color='.3')
+    fig.subplots_adjust(left=.13,right=.96,top=.85,bottom=.31)
+    return fig
 
 
-def _write_table(path, rows, columns):
-    with path.open("w", newline="") as stream:
-        writer = csv.writer(stream, lineterminator="\n")
-        writer.writerow(header for header, _ in columns)
-        writer.writerows([
-            format(float(row[key]), ".17g") for _, key in columns
-        ] for row in rows)
+def season_plot(result,bands):
+    rows=result['curves'];x=np.array([r['k'] for r in rows])
+    fig,ax=plt.subplots(figsize=(10,7.2))
+    fig.suptitle('Single-pick accuracy versus games per pair',fontsize=17,y=.975)
+    ax.set_title(rf'30 teams; fixed $\kappa={result["kappa"]:.5f}$',fontsize=12,pad=16)
+    handles={}
+    for name in ('free','full','ordinal','mmu'):
+        handles[name]=line(ax,x,[r[name] for r in rows],name,bands)
+    for name in rows[0]['lotteries']:
+        if any(r['lotteries'][name]['ic']['cutoff']<=result['kappa'] for r in rows):
+            raise ValueError('A season-length lottery changed its tanking-proofness status')
+        handles[name],=ax.plot(x,[r['lotteries'][name]['score']['mean'] for r in rows],
+                              color=COLORS[name],ls='--',lw=2.1)
+    ax.set(xlim=(x[0],x[-1] if len(x)>1 else x[0]+1),ylim=(0,1),
+           xlabel=r'Games per pair, $k$',ylabel='Probability of selecting the weakest team')
+    ax.set_xticks([k for k in [1,3,5,10,15,20] if x[0]<=k<=x[-1]])
+    ax.grid(axis='y',alpha=.15)
+    order=['mmu','ordinal','full',*rows[0]['lotteries'],'free']
+    fig.legend([handles[n] for n in order],[LABELS[n] for n in order],loc='lower center',
+               bbox_to_anchor=(.5,.055),ncol=2,frameon=False,fontsize=11,handlelength=3.2)
+    fig.text(.5,.022,'Both simplified NBA lotteries are not tanking-proof throughout the displayed range.',ha='center',fontsize=9,color='.3')
+    fig.subplots_adjust(left=.13,right=.96,top=.85,bottom=.31)
+    return fig
 
 
-def _figure_one(first):
-    free = format(float(first["unconstrained"]["accuracy"]), ".17g")
-    body = rf"""\pgfplotstableread[col sep=comma]{{figure-1-mmu.csv}}\mmudata
-\pgfplotstableread[col sep=comma]{{figure-1-ordinal.csv}}\ordinaldata
-\pgfplotstableread[col sep=comma]{{figure-1-full.csv}}\fulldata
-
-{{\sffamily\bfseries\color{{plotink}}Accuracy across information classes\par}}
-{{\sffamily\small\color{{plotink}}Approximate NBA setup\par}}
-\vspace{{5pt}}
-\begin{{tikzpicture}}
-\begin{{axis}}[abstractaxis,legend pos=south east]
-\addplot[name path=wfupper,draw=none,forget plot] table[x=x,y expr=\thisrow{{wf}}+1.96*\thisrow{{ws}}]{{\mmudata}};
-\addplot[name path=wflower,draw=none,forget plot] table[x=x,y expr=\thisrow{{wf}}-1.96*\thisrow{{ws}}]{{\mmudata}};
-\addplot[wfblue!14,draw=none,forget plot] fill between[of=wfupper and wflower];
-\addplot[wfblue,forget plot] table[x=x,y=wf]{{\mmudata}};
-\addplot[name path=ordupper,draw=none,forget plot] table[x=x,y expr=\thisrow{{ordinal}}+1.96*\thisrow{{os}}]{{\ordinaldata}};
-\addplot[name path=ordlower,draw=none,forget plot] table[x=x,y expr=\thisrow{{ordinal}}-1.96*\thisrow{{os}}]{{\ordinaldata}};
-\addplot[ordgreen!12,draw=none,forget plot] fill between[of=ordupper and ordlower];
-\addplot[ordgreen,forget plot] table[x=x,y=ordinal]{{\ordinaldata}};
-\addplot[h2hred,forget plot] table[x=x,y=h2h]{{\fulldata}};
-\addplot[plotgray,dashed,forget plot] coordinates {{(0,{free})(1,{free})}};
-\addlegendimage{{plotgray,dashed}}\addlegendentry{{Unconstrained accuracy}}
-\addlegendimage{{h2hred}}\addlegendentry{{Full-information upper bound}}
-\addlegendimage{{wfblue}}\addlegendentry{{MaxMin Utility}}
-\addlegendimage{{ordgreen}}\addlegendentry{{Ordinal upper bound}}
-\end{{axis}}
-\end{{tikzpicture}}
-"""
-    return PREAMBLE + body + POSTAMBLE
+def write_table(path,result):
+    rows=[]
+    if 'kappa' in result and 'curves' in result and isinstance(result['curves'],list):
+        for row in result['curves']:
+            for name in ('mmu','ordinal','full','free'):
+                rows.append([row['k'],name,row[name]['mean']])
+            for name,value in row['lotteries'].items():
+                rows.append([row['k'],name,value['score']['mean']])
+    else:
+        for name,curve in result['curves'].items():
+            rows.extend([row['kappa'],name,row['mean']] for row in curve)
+        for name,value in result['lotteries'].items():
+            rows.append(['constant',name,value['score']['mean']])
+        if 'free' in result:
+            rows.append(['constant','free',result['free']['mean']])
+    with path.open('w',newline='') as handle:
+        writer=csv.writer(handle);writer.writerow(['x','series','mean']);writer.writerows(rows)
 
 
-def _nba_rule_lines(name, values):
-    color, label, side, delta = {
-        "current": ("h2hred", "Current NBA rule (through 2026)", "right", 0.095),
-        "upcoming": ("nbaochre", "Upcoming NBA rule (2027-2029)", "left", -0.032),
-    }[name]
-    threshold = format(values["threshold"], ".15g")
-    baseline = format(values["nba_accuracy"], ".15g")
-    mmu = format(values["mmu_accuracy"], ".15g")
-    callout_y = format(values["nba_accuracy"] + delta, ".15g")
-    return rf"""\addplot[{color},densely dotted,forget plot] coordinates {{(0,{baseline})({threshold},{baseline})}};
-\addplot[{color}] coordinates {{({threshold},{baseline})(1,{baseline})}};
-\addlegendentry{{{label}}}
-\addplot[{color},only marks,mark=*,mark size=1.5pt,forget plot] coordinates {{({threshold},{baseline})}};
-\node[anchor=south east,font=\sffamily\scriptsize,text={color}] at (axis cs:.99,{baseline}) {{{100 * values['nba_accuracy']:.2f}\%}};
-\draw[{color},line width=.4pt] (axis cs:{threshold},{baseline}) -- (axis cs:.225,{callout_y});
-\node[anchor=west,font=\sffamily\scriptsize,text={color}] at (axis cs:.23,{callout_y}) {{IC from {values['threshold']:.4f}}};
-\draw[<->,{color},thick] (axis cs:{threshold},{baseline}) -- node[midway,{side},rotate=90,font=\scriptsize,fill=white,inner sep=1pt] {{$\sim${values['gain_pp']:.1f} pp}} (axis cs:{threshold},{mmu});"""
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--results',type=Path,default=Path('build/recomputed'))
+    parser.add_argument('--output',type=Path,default=Path('build/figures'))
+    parser.add_argument('--bands',action='store_true',help='Show approximate pointwise simulation intervals.')
+    args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
+    specs=[('mmu-nba-rules-population',args.results/'nba-introduction.json'),
+           ('nba-single-pick-kappa',args.results/'nba/single-pick.json'),
+           ('single-pick-accuracy-by-k',args.results/'season-length/results.json'),
+           ('nba-full-draft-kappa',args.results/'nba/full-draft.json')]
+    specs += [(f'{league}-{setting}',args.results/league/f'{setting}.json')
+              for league in ('mlb','nhl') for setting in ('single-pick','full-draft')]
+    rendered=[]
+    with PdfPages(args.output/'all-simulation-figures.pdf') as book:
+        for name,path in specs:
+            if not path.exists():continue
+            result=read(path)
+            fig=season_plot(result,args.bands) if name=='single-pick-accuracy-by-k' else comparison(result,args.bands)
+            for ext in ('pdf','png','svg'):
+                fig.savefig(args.output/(name+'.'+ext),dpi=180)
+            book.savefig(fig);plt.close(fig)
+            write_table(args.output/(name+'.csv'),result)
+            rendered.append(name)
+    if not rendered:raise ValueError('No completed results to plot')
+    print('Rendered',len(rendered),'figures in',args.output)
 
 
-def _figure_two(second):
-    rules = rule_annotations(second)
-    rule_lines = "\n".join(_nba_rule_lines(name, rules[name])
-                           for name in ("current", "upcoming"))
-    body = rf"""\pgfplotstableread[col sep=comma]{{figure-2-mmu.csv}}\mmudata
-
-{{\sffamily\bfseries\color{{plotink}}Accuracy of MaxMin Utility and NBA Draft Rules\par}}
-{{\sffamily\small\color{{plotink}}Approximate NBA setup\par}}
-\vspace{{5pt}}
-\begin{{tikzpicture}}
-\begin{{axis}}[abstractaxis,legend style={{at={{(1,.55)}},anchor=east}}]
-\addplot[name path=wfupper,draw=none,forget plot] table[x=x,y expr=\thisrow{{wf}}+1.96*\thisrow{{ws}}]{{\mmudata}};
-\addplot[name path=wflower,draw=none,forget plot] table[x=x,y expr=\thisrow{{wf}}-1.96*\thisrow{{ws}}]{{\mmudata}};
-\addplot[wfblue!14,draw=none,forget plot] fill between[of=wfupper and wflower];
-\addplot[wfblue] table[x=x,y=wf]{{\mmudata}};
-\addlegendentry{{MaxMin Utility}}
-{rule_lines}
-\addlegendimage{{plotgray,densely dotted,line width=1.1pt}}\addlegendentry{{Dotted: not incentive compatible}}
-\end{{axis}}
-\end{{tikzpicture}}
-"""
-    return PREAMBLE + body + POSTAMBLE
-
-
-def prepare_sources(results, workdir):
-    first, second = load_results(results)
-    workdir = Path(workdir)
-    workdir.mkdir(parents=True, exist_ok=True)
-
-    paths = {}
-    tables = (
-        ("figure-1-mmu.csv", first["mmu"], (("x", "kappa"), ("wf", "accuracy"), ("ws", "se"))),
-        ("figure-1-ordinal.csv", first["ordinal"]["curve"], (("x", "kappa"), ("ordinal", "ordinal"), ("os", "ordinal_se"))),
-        ("figure-1-full.csv", first["full_information"]["curve"], (("x", "kappa"), ("h2h", "capped_estimate"))),
-        ("figure-2-mmu.csv", second["mmu"], (("x", "kappa"), ("wf", "accuracy"), ("ws", "se"))),
-    )
-    for filename, rows, columns in tables:
-        path = workdir / filename
-        _write_table(path, rows, columns)
-        paths[filename] = path
-
-    sources = (
-        ("mmu-information-classes-population.tex", _figure_one(first)),
-        ("mmu-nba-rules-population.tex", _figure_two(second)),
-    )
-    for filename, source in sources:
-        path = workdir / filename
-        path.write_text(source)
-        paths[filename] = path
-    return paths
-
-
-def render(results, output):
-    executable = shutil.which("pdflatex")
-    if executable is None:
-        raise RuntimeError("pdflatex with PGFPlots is required to render the figures")
-
-    output = Path(output)
-    output.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".plot-build-", dir=output) as temporary:
-        workdir = Path(temporary)
-        sources = prepare_sources(results, workdir)
-        built = []
-        for output_name in OUTPUT_NAMES:
-            source = sources[Path(output_name).with_suffix(".tex").name]
-            run = subprocess.run(
-                [executable, "-interaction=nonstopmode", "-halt-on-error", source.name],
-                cwd=workdir,
-                capture_output=True,
-                text=True,
-            )
-            if run.returncode:
-                raise RuntimeError(f"pdflatex failed for {source.name}:\n{run.stdout[-4000:]}")
-            if "Overfull" in run.stdout:
-                raise RuntimeError(f"pdflatex reported an overfull box for {source.name}")
-            built.append((source.with_suffix(".pdf"), output / output_name))
-        for source, target in built:
-            shutil.copyfile(source, target)
-    return tuple(target for _, target in built)
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description="Render the two MMU population graph PDFs.")
-    parser.add_argument("--results", type=Path, default=Path("build/recomputed"),
-                        help="directory containing figure-1.json and figure-2.json")
-    parser.add_argument("--output", type=Path, default=Path("figures/output"),
-                        help="directory for the two rendered PDFs")
-    args = parser.parse_args(argv)
-    for path in render(args.results, args.output):
-        print(path)
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+if __name__=='__main__':
+    main()

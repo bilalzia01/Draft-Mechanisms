@@ -354,5 +354,53 @@ def pooled_calibration():
         raise RuntimeError('pooled calibration reached boundary')
     return {'distribution': 'iid Gaussian log strengths', 'tau': fit.tau, 'home_effect_calibration': fit.home_advantage, 'home_effect_simulation': 0, 'estimator': fit.diagnostics.approximation, 'pooled_seasons': [s.season for s in seasons], 'season_count': len(seasons), 'game_count': sum((s.n_games for s in seasons)), 'cutoff': 'Both teams have fewer than 25 previous regular-season games', 'source_sha256': details['Data SHA-256'], 'era_split': False, 'scope': 'Early-season, not demonstrated tanking-free; pooled sample with fixed fitted hyperparameters.'}
 
+
+
+def training_seasons(league):
+    if league == 'nba':
+        games = [g for g in read_games(ROOT/'data/games.csv') if 2005 <= g.season <= 2025]
+        return group_seasons(early_games(games, 25))
+    from lotteries import early_games as select_early
+    grouped = defaultdict(list)
+    with (ROOT/'data'/f'{league}-games.csv').open() as handle:
+        for row in csv.DictReader(handle):
+            row['id'] = int(row['id'])
+            row['outcome'] = int(row['outcome'])
+            row['neutral'] = bool(int(row['neutral']))
+            grouped[row['season']].append(row)
+    output = []
+    for name, games in sorted(grouped.items()):
+        teams = tuple(sorted({g[t] for g in games for t in ('home','away')}))
+        index = {team:i for i,team in enumerate(teams)}
+        rows = select_early(games, 50 if league == 'mlb' else 25)
+        output.append(SeasonGames(name, teams,
+            np.array([index[g['home']] for g in rows]),
+            np.array([index[g['away']] for g in rows]),
+            np.array([g['outcome'] for g in rows]),
+            np.array([g['neutral'] for g in rows], bool)))
+    return output
+
+
+def calibrate_league(league):
+    from dataclasses import asdict
+    seasons = training_seasons(league)
+    fit = fit_population(seasons)
+    if fit.diagnostics.tau_at_boundary or fit.diagnostics.home_advantage_at_boundary:
+        raise RuntimeError('Population calibration reached a parameter boundary')
+    return {'tau':fit.tau, 'home_advantage':fit.home_advantage,
+            'seasons':len(seasons), 'games':sum(s.n_games for s in seasons),
+            'diagnostics':asdict(fit.diagnostics)}
+
+
 if __name__ == '__main__':
-    print(json.dumps(pooled_calibration(), indent=2))
+    import argparse
+    parser = argparse.ArgumentParser(description='Refit the three league strength distributions.')
+    parser.add_argument('--output', type=Path, default=Path('build/calibration.json'))
+    args = parser.parse_args()
+    results = {}
+    for league in ('nba','mlb','nhl'):
+        print('Fitting '+league, flush=True)
+        results[league] = calibrate_league(league)
+        print(league, results[league]['tau'], results[league]['home_advantage'], flush=True)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(results, indent=2)+'\n')

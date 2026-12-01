@@ -1,19 +1,19 @@
-"""Refit strengths and reproduce both accuracy experiments."""
-from __future__ import annotations
+"""Reproduce the numerical comparisons in From Ranks to Records."""
 import argparse
 import hashlib
 import json
-import math
-from fractions import Fraction
-from functools import lru_cache
 from pathlib import Path
 import numpy as np
 from scipy.special import expit
-from bounds import water_filling_values_from_sorted, evaluate_universal_bound, population_donor_values
-from calibrate import pooled_calibration
+from bounds import pattern_masks, pattern_levels, donor_values, coordinate_bounds, weighted_bound
+from calibrate import calibrate_league
+from lotteries import matrices, pick_values, ic_cutoff
+from mechanisms import mmu_sorted, tie_values
 
-F = Fraction
-
+ROOT = Path(__file__).resolve().parent
+PRIMARY_KAPPA = 197304 / 4242386
+SETTINGS = {'nba': (30, 3, 2026092903), 'mlb': (30, 6, 2026112511),
+            'nhl': (32, 3, 2026112512)}
 def schedule_template() -> np.ndarray:
     schedule = np.zeros((30, 30), dtype=np.int16)
     for i in range(30):
@@ -32,80 +32,6 @@ def schedule_template() -> np.ndarray:
             schedule[i, j] = schedule[j, i] = meetings
     return schedule
 
-def rank_coefficients(records: np.ndarray, targets: np.ndarray) -> np.ndarray:
-    target_records = records[np.arange(len(records)), targets][:, None]
-    higher = np.sum(records > target_records, axis=1)
-    tied = np.sum(records == target_records, axis=1)
-    ranks = np.arange(records.shape[1])[None, :]
-    occupied = (ranks >= higher[:, None]) & (ranks < (higher + tied)[:, None])
-    return occupied / tied[:, None]
-
-@lru_cache(maxsize=None)
-def _rank_flip_rows(n: int, maximum_record: int, total_wins: int) -> np.ndarray:
-    specifications = set()
-    for own in range(maximum_record):
-        categories = []
-        if own >= 2:
-            categories.append((1, own - 1, 0, 0, 0, 0))
-        if own >= 1:
-            categories.append((own, own, 0, 1, 0, 0))
-        if own + 1 <= maximum_record:
-            categories.append((own + 1, own + 1, 1, 0, 0, 0))
-        if own + 2 <= maximum_record:
-            categories.append((own + 2, own + 2, 1, 0, 0, 1))
-        if own + 3 <= maximum_record:
-            categories.append((own + 3, maximum_record, 1, 0, 1, 0))
-        for higher in range(n - 1):
-            for one_above in range(n - 1 - higher):
-                for tied in range(n - 1 - higher - one_above):
-                    lower = n - 2 - higher - one_above - tied
-                    if lower and own == 0:
-                        continue
-                    fixed = own + one_above * (own + 1) + tied * own
-                    minimum = fixed + higher * (own + 2)
-                    maximum = fixed + higher * maximum_record + lower * (own - 1)
-                    for low, high, above, opponent_tied, stays_higher, joins in categories:
-                        if max(low, total_wins - maximum) > min(high, total_wins - minimum):
-                            continue
-                        specifications.add((higher + one_above + above, 1 + tied + opponent_tied, higher + stays_higher, 1 + one_above + joins))
-    rows = []
-    for before_start, before_size, after_start, after_size in specifications:
-        row = np.zeros(n, dtype=float)
-        row[before_start:before_start + before_size] += 1 / before_size
-        row[after_start:after_start + after_size] -= 1 / after_size
-        rows.append(row)
-    result = np.unique(np.round(np.asarray(rows), 14), axis=0)
-    result.flags.writeable = False
-    return result
-
-def rank_flip_rows(n: int=30, maximum_record: int=82, total_wins: int=1230) -> np.ndarray:
-    return _rank_flip_rows(n, maximum_record, total_wins)
-
-def current_rank_odds() -> tuple[Fraction, ...]:
-    worst_to_best = tuple((F(str(value)) for value in (0.14, 0.14, 0.14, 0.125, 0.105, 0.09, 0.075, 0.06, 0.045, 0.03, 0.02, 0.015, 0.01, 0.005)))
-    return (F(0),) * 16 + worst_to_best[::-1]
-
-def upcoming_rank_odds() -> tuple[Fraction, ...]:
-    return (F(0),) * 14 + (F(1, 37),) * 2 + (F(2, 37),) * 4 + (F(3, 37),) * 7 + (F(2, 37),) * 3
-
-@lru_cache(maxsize=None)
-def exact_ic_threshold(odds: tuple[Fraction, ...]) -> Fraction:
-    maximum = F(0)
-    for row in rank_flip_rows():
-        value = sum((F(float(coefficient)).limit_denominator(900) * probability for coefficient, probability in zip(row, odds)), F(0))
-        maximum = max(maximum, value)
-    return maximum
-
-def estimate(values: np.ndarray) -> dict[str, float]:
-    values = np.asarray(values, dtype=float)
-    mean = float(np.mean(values))
-    se = float(np.std(values, ddof=1) / math.sqrt(values.size))
-    return {'accuracy': mean, 'se': se, 'ci95_low': max(0.0, mean - 1.96 * se), 'ci95_high': min(1.0, mean + 1.96 * se)}
-
-def draw_log_strengths(draws, n, tau, seed):
-    if draws < 2 or n < 2 or (not np.isfinite(tau)) or (tau <= 0):
-        raise ValueError('positive spread and at least two teams/draws required')
-    return np.random.default_rng(seed).normal(0, tau, (draws, n))
 
 def sample_records(log_strengths, schedule, seed):
     logs, schedule = (np.asarray(log_strengths), np.asarray(schedule))
@@ -121,102 +47,352 @@ def sample_records(log_strengths, schedule, seed):
             records[:, j] += meetings - wins
     return records
 
-def mmu_values(records, weakest, kappa):
-    ordered = np.sort(records, axis=1).astype(float)
-    level = np.min((1 + kappa * np.cumsum(ordered, axis=1)) / np.arange(1, records.shape[1] + 1), axis=1)
-    return np.maximum(level - kappa * records[np.arange(len(records)), weakest], 0)
 
-def free_values(records, weakest):
-    minimum = records.min(axis=1)
-    return np.where(records[np.arange(len(records)), weakest] == minimum, 1 / np.sum(records == minimum[:, None], axis=1), 0)
+def estimate(values):
+    values = np.asarray(values, float)
+    mean = float(values.mean())
+    se = float(values.std(ddof=1)/np.sqrt(len(values)))
+    return {'mean': mean, 'se': se, 'ci95': [mean-1.96*se, mean+1.96*se]}
 
-def rank_rule_values(records, weakest, odds):
-    return rank_coefficients(records, weakest) @ np.asarray(odds, dtype=float)
 
-def gain_estimate(values):
-    result = estimate(values)
-    result['ci95_low'] = result['accuracy'] - 1.96 * result['se']
-    result['ci95_high'] = result['accuracy'] + 1.96 * result['se']
-    return result
+def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(data, indent=2)+'\n')
+    temporary.replace(path)
 
-def curve(records, weakest, kappas):
-    ordered = np.sort(records, axis=1).astype(float)
-    cumulative = np.cumsum(ordered, axis=1)
-    target = records[np.arange(len(records)), weakest]
-    return [{'kappa': float(kappa), **estimate(water_filling_values_from_sorted(ordered, cumulative, target, kappa))} for kappa in kappas]
 
-def save_json(path, data):
-    path.write_text(json.dumps(data, indent=2) + '\n')
+def kappa_grid(league, setting, quick=False):
+    if quick:
+        return np.array([0, .005, .01, .02, .05, .1, .2, .5])
+    if league == 'nba' and setting == 'single-pick':
+        base = np.r_[0, 1e-5, 2e-5, 5e-5, .0001, .0002, .0005, .001, .005,
+                     np.linspace(0, .2, 101), np.arange(.21, .501, .01), 1/3,
+                     16/135, 221/3256, .5]
+    elif league == 'nba':
+        base = np.r_[np.linspace(0, .2, 101), .0001, .0002, .0005, .001,
+                     .003, .005, .007, .009, .04451203, .04650779,
+                     np.arange(.21, .501, .01), .5]
+    else:
+        base = np.r_[np.linspace(0, .1, 101), np.arange(.105, .251, .005),
+                     np.arange(.275, .501, .025)]
+    return np.unique(np.round(base, 14))
 
-def run(output, draws=300000, h2h_draws=10000, seed=2026092903):
-    output = Path(output)
-    if output.exists():
-        raise FileExistsError(f'refusing to overwrite {output}')
-    if draws < 2 or h2h_draws < 2:
-        raise ValueError('at least two draws required')
-    output.mkdir(parents=True)
-    calibration = pooled_calibration()
-    identity = hashlib.sha256(json.dumps(calibration, sort_keys=True).encode()).hexdigest()
-    common = {'calibration': calibration, 'calibration_sha256': identity, 'draws': draws, 'seed': seed, 'uncertainty': 'Monte Carlo SE over iid strength/outcome draws, conditional on fitted tau; not calibration uncertainty.', 'strengths_known_to_rules': False, 'smoothing': False}
-    save_json(output / 'specification.json', common)
-    logs = draw_log_strengths(draws, 30, calibration['tau'], seed)
-    weakest = np.argmin(logs, axis=1)
-    balanced_schedule = 3 * (np.ones((30, 30), dtype=int) - np.eye(30, dtype=int))
-    balanced_records = sample_records(logs, balanced_schedule, seed + 1)
-    nba_records = sample_records(logs, schedule_template(), seed + 2)
-    print('pooled calibration and both schedules sampled', flush=True)
-    kappas = kappa_grid()
-    figure1 = {**common, 'n': 30, 'k': 3, 'games_per_team': 87, 'mmu': curve(balanced_records, weakest, kappas), 'unconstrained': estimate(free_values(balanced_records, weakest)), 'record_based_optimality': 'Balanced neutral Bradley-Terry with exchangeable iid prior'}
-    save_json(output / 'figure-1.json', figure1)
-    print('balanced MMU and unconstrained complete', flush=True)
-    odds = {'current': current_rank_odds(), 'upcoming': upcoming_rank_odds()}
-    figure2 = {**common, 'n': 30, 'games_per_team': 82, 'schedule': schedule_template().tolist(), 'scope': 'Static overall-rank NBA approximations with tied-slot averaging; not complete eligibility, Play-In or traded-pick rules. MMU optimality is not claimed for this unbalanced schedule.', 'mmu': curve(nba_records, weakest, kappas), 'rules': {}}
-    for name, vector in odds.items():
-        threshold = exact_ic_threshold(vector)
-        values = rank_rule_values(nba_records, weakest, vector)
-        paired_gain = mmu_values(nba_records, weakest, float(threshold)) - values
-        figure2['rules'][name] = {'estimate': estimate(values), 'odds_best_to_worst': [str(p) for p in vector], 'ic_threshold': str(threshold), 'gain_at_ic_threshold': gain_estimate(paired_gain), 'gain_scope': 'Paired Monte Carlo estimate at the threshold, not a guaranteed minimum.'}
-    save_json(output / 'figure-2.json', figure2)
-    print('NBA comparison complete', flush=True)
-    reordered = np.take_along_axis(balanced_records, np.argsort(logs, axis=1), axis=1)
-    print('evaluating ordinal geometry', flush=True)
-    figure1['ordinal'] = evaluate_universal_bound(reordered, kappas)
-    save_json(output / 'figure-1.json', figure1)
-    print('ordinal bound complete', flush=True)
-    donor_logs = np.sort(draw_log_strengths(h2h_draws, 30, calibration['tau'], seed + 3), axis=1)
-    values = population_donor_values(donor_logs, 3, np.asarray(kappas))
-    free = figure1['unconstrained']
-    figure1['full_information'] = {'draws': h2h_draws, 'seed': seed + 3, 'formula': 'min(E_S[profilewise donor upper bound], population unconstrained Bayes accuracy)', 'numerics': 'Donor bounds evaluated in floating point; population expectation estimated by Monte Carlo.', 'curve': []}
-    for j, kappa in enumerate(kappas):
-        component = estimate(values[:, j])
-        figure1['full_information']['curve'].append({
-            'kappa': kappa,
-            'analytic_expectation': component,
-            'capped_estimate': min(component['accuracy'], free['accuracy']),
-            'approximate_95_component_interval': [
-                min(component['accuracy'] - 2.2414 * component['se'],
-                    free['accuracy'] - 2.2414 * free['se']),
-                min(component['accuracy'] + 2.2414 * component['se'],
-                    free['accuracy'] + 2.2414 * free['se']),
-            ],
-        })
-    figure1['complete'] = figure2['complete'] = True
-    save_json(output / 'figure-1.json', figure1)
-    save_json(output / 'figure-2.json', figure2)
-    print('population donor bound complete', flush=True)
+
+def ordinal_grid(base, virtual):
+    """Include the single-pick allocation's exact piecewise-linear knots."""
+    denominators = (virtual[:, 1:]*np.arange(1, virtual.shape[1])
+                    - np.cumsum(virtual, axis=1)[:, :-1])
+    positive = np.unique(denominators[denominators > 0])
+    knots = 1/positive
+    return np.unique(np.r_[base, knots[knots <= max(base)]])
+
+
+def league_draws(league, calibration, draws, bound_draws, output):
+    n, k, seed = SETTINGS[league]
+    folder = output/league
+    folder.mkdir(parents=True, exist_ok=True)
+    if not (folder/'records.npy').exists():
+        rng = np.random.default_rng(seed)
+        logs = rng.normal(0, calibration['tau'], (draws, n))
+        if league == 'nba':
+            schedule = k*(np.ones((n,n), int)-np.eye(n, dtype=int))
+            records = sample_records(logs, schedule, seed+1)
+        else:
+            records = np.zeros((draws,n), np.int16)
+            for i in range(n):
+                for j in range(i+1,n):
+                    wins = rng.binomial(k, expit(logs[:,i]-logs[:,j]))
+                    records[:,i] += wins
+                    records[:,j] += k-wins
+        np.save(folder/'log-strengths.npy', logs)
+        np.save(folder/'records.npy', records)
+    logs = np.load(folder/'log-strengths.npy', mmap_mode='r')
+    records = np.load(folder/'records.npy', mmap_mode='r')
+    if logs.shape != (draws,n) or records.shape != logs.shape:
+        raise ValueError('Cached draws have incompatible dimensions')
+    donor_path = folder/'bound-log-strengths.npy'
+    if not donor_path.exists():
+        offset = 3 if league == 'nba' else 100
+        donor_logs = np.sort(np.random.default_rng(seed+offset).normal(
+            0, calibration['tau'], (bound_draws,n)), axis=1)
+        np.save(donor_path, donor_logs)
+    return logs, records, np.load(donor_path, mmap_mode='r')
+
+
+def ordinal_records(records, k, path, unit_sources=None):
+    if path.exists():
+        with np.load(path) as data:
+            return data['levels'][data['inverse']]
+    _, masks, inverse = pattern_masks(records)
+    levels, report = pattern_levels(masks, records.shape[1], k,
+                                    {} if unit_sources is None else unit_sources)
+    np.savez_compressed(path, masks=masks, levels=levels, inverse=inverse)
+    print('Ordinal geometry:', report, flush=True)
+    return levels[inverse]
+
+
+def capped_bound(values, free):
+    donor = estimate(values)
+    band = [min(donor['mean']+sign*2.2414*donor['se'],
+                free['mean']+sign*2.2414*free['se']) for sign in (-1,1)]
+    return {'mean': min(donor['mean'], free['mean']), 'ci95': band, 'donor': donor}
+
+
+def bound_profiles(logs, values, b, k, grid, folder, single):
+    folder.mkdir(parents=True, exist_ok=True)
+    pieces = []
+    for start in range(0, len(logs), 128):
+        stop = min(start+128, len(logs))
+        path = folder/f'{start:05d}-{stop:05d}.npy'
+        if path.exists():
+            piece = np.load(path)
+        else:
+            batch = np.asarray(logs[start:stop])
+            piece = (donor_values(batch, k, grid) if single else
+                     weighted_bound(coordinate_bounds(batch, values, k, grid), values, b))
+            np.save(path, piece)
+        if piece.shape != (stop-start, len(grid)):
+            raise ValueError('Cached bound chunk has incompatible dimensions')
+        pieces.append(piece)
+        if start % 1024 == 0:
+            print(folder.name, f'{stop}/{len(logs)} profiles', flush=True)
+    return np.concatenate(pieces)
+
+
+def balanced_comparison(league, setting, calibration, logs, records, donors, output, quick):
+    destination = output/league/f'{setting}.json'
+    if destination.exists() and json.loads(destination.read_text()).get('complete'):
+        return
+    n,k,seed = SETTINGS[league]
+    single = setting == 'single-pick'
+    v = np.r_[1.,np.zeros(n-1)] if single else pick_values(league)
+    b = v.copy() if single else np.exp(-np.arange(n)/5)
+    b /= b.sum()
+    grid = kappa_grid(league, setting, quick)
+    order = np.argsort(records, axis=1, kind='stable')
+    ordered = np.take_along_axis(records, order, axis=1)
+    true_ranks = np.argsort(np.argsort(logs, axis=1), axis=1)
+    weights = b[np.take_along_axis(true_ranks, order, axis=1)]
+    virtual = ordinal_records(records, k, output/league/'ordinal-geometry.npz')
+    if not np.array_equal(np.diff(virtual, axis=1)==0, np.diff(ordered, axis=1)==0):
+        raise AssertionError('Ordinal calculation changed a tie')
+    free_allocation = tie_values(ordered,v)
+    score = lambda u: estimate(np.sum(u*weights, axis=1))
+    result = {'league':league, 'setting':setting, 'n':n, 'k':k,
+              'games_per_team':k*(n-1), 'draws':len(logs), 'bound_draws':len(donors),
+              'calibration':calibration, 'v':v.tolist(), 'b':b.tolist(),
+              'free':score(free_allocation), 'lotteries':{},
+              'curves':{'mmu':[], 'ordinal':[], 'full':[]},
+              'scope':'Balanced neutral binary-win seasons; fixed league-rank lottery approximations.',
+              'uncertainty':'Pointwise simulation error conditional on calibration and pick values.'}
+    for name,matrix in matrices(league).items():
+        q = matrix@v
+        cutoff = ic_cutoff(q,k)
+        result['lotteries'][name] = {'score':score(tie_values(ordered,q)), 'ic':cutoff,
+                                     'seed_expected_values':q.tolist()}
+        print(league, setting, name, 'tanking-proofness cutoff', cutoff['cutoff'], flush=True)
+    saturation = {}
+    for name, levels in [('mmu',ordered),('ordinal',virtual)]:
+        gaps = np.diff(levels, axis=1)
+        drops = -np.diff(free_allocation, axis=1)
+        saturation[name] = float(np.max(np.divide(drops,gaps,out=np.zeros_like(drops),where=gaps>0)))
+    result['sample_saturation'] = saturation
+    if destination.exists():
+        previous = json.loads(destination.read_text())
+        result['curves'] = previous['curves']
+    for name,levels in [('mmu',ordered),('ordinal',virtual)]:
+        curve_grid = (ordinal_grid(grid,virtual) if league=='nba' and single
+                      and name=='ordinal' and not quick else grid)
+        for index,kap in enumerate(curve_grid):
+            if index < len(result['curves'][name]):
+                continue
+            allocation = free_allocation if kap >= saturation[name] else mmu_sorted(levels,v,float(kap))
+            error = float(np.max(abs(allocation.sum(1)-v.sum())))
+            if error > 1e-10:
+                raise AssertionError('MMU allocation lost draft value')
+            result['curves'][name].append({'kappa':float(kap), **score(allocation)})
+            if index%20 == 0:
+                save(destination,result)
+                print(league,setting,name,index+1,'/',len(curve_grid),flush=True)
+    save(destination,result)
+    profiles = bound_profiles(donors,v,b,k,grid,output/league/(setting+'-bound-chunks'),single)
+    result['curves']['full'] = [dict(kappa=float(kap), **capped_bound(profiles[:,j], result['free']))
+                               for j,kap in enumerate(grid)]
+    result['complete'] = True
+    save(destination,result)
+
+
+def introduction(calibration, logs, output, quick):
+    path = output/'nba-introduction.json'
+    if path.exists() and json.loads(path.read_text()).get('complete'):
+        return
+    records = sample_records(logs, schedule_template(), SETTINGS['nba'][2]+2)
+    weakest = np.argmin(logs,axis=1)
+    ordered = np.sort(records,axis=1)
+    position = np.sum(records < records[np.arange(len(records)),weakest,None],axis=1)
+    result = {'league':'nba', 'setting':'single-pick', 'n':30, 'games_per_team':82,
+              'draws':len(logs), 'calibration':calibration,
+              'curves':{'mmu':[]}, 'lotteries':{},
+              'scope':'Introduction only: fixed 82-game schedule approximation, two to four games per pair.'}
+    for name,matrix in matrices('nba').items():
+        q=matrix[:,0]
+        cutoff=ic_cutoff(q,schedule_template())
+        # The largest unrestricted rank change can violate the total season
+        # budget. Check the established feasible 82-game cutoffs instead.
+        expected = {'nba_2019_2026':16/135, 'nba_2027':221/3256}[name]
+        if abs(cutoff['cutoff']-expected) > 2e-12:
+            raise AssertionError('Introduction cutoff changed from its exact reference')
+        kap=cutoff['cutoff']
+        scores=rank_scores(records,weakest,q)
+        gain=target_scores(ordered,position,kap)-scores
+        result['lotteries'][name]={'score':estimate(scores),'ic':cutoff,
+                                  'gain_at_cutoff':estimate(gain)}
+    grid=np.unique(np.r_[kappa_grid('nba','single-pick',quick),
+                         np.arange(.51,1.001,.01),
+                         [r['ic']['cutoff'] for r in result['lotteries'].values()]])
+    for kap in grid:
+        result['curves']['mmu'].append(dict(kappa=float(kap), **estimate(target_scores(ordered,position,kap))))
+    result['complete']=True
+    save(path,result)
+
+
+def season_length(calibration, logs, donors, output, max_k):
+    folder=output/'season-length'; folder.mkdir(parents=True,exist_ok=True)
+    path=folder/'results.json'
+    if path.exists() and json.loads(path.read_text()).get('complete'):
+        return
+    record_path=folder/'nested-records.npy'
+    records=(np.load(record_path,mmap_mode='r') if record_path.exists() else
+             nested_records(logs,max_k,SETTINGS['nba'][2]+1,2026112507,record_path))
+    weakest=np.argmin(logs,axis=1)
+    kappas=np.array([PRIMARY_KAPPA,197304/4432599,.05])
+    result={'n':30,'draws':len(logs),'bound_draws':len(donors),'kappa':PRIMARY_KAPPA,
+            'kappa_exact':'98652/2121193','calibration':calibration,'curves':[]}
+    if path.exists():result=json.loads(path.read_text())
+    sources={}
+    for k in range(1,max_k+1):
+        if k<=len(result['curves']):continue
+        w=records[k-1]; ordered=np.sort(w,axis=1)
+        virtual=ordinal_records(w,k,folder/f'ordinal-k-{k:02d}.npz',sources)
+        pos=np.sum(w < w[np.arange(len(w)),weakest,None],axis=1)
+        free=estimate(tie_values(ordered,np.r_[1.,np.zeros(29)])[np.arange(len(w)),pos])
+        row={'k':k,'free':free,'lotteries':{},'sensitivity':[]}
+        for name,matrix in matrices('nba').items():
+            q=matrix[:,0];cutoff=ic_cutoff(q,k)
+            row['lotteries'][name]={'score':estimate(rank_scores(w,weakest,q)), 'ic':cutoff}
+        profiles=bound_profiles(donors,np.r_[1.,np.zeros(29)],np.r_[1.,np.zeros(29)],
+                                k,kappas,folder/f'bound-k-{k:02d}',True)
+        for j,kap in enumerate(kappas):
+            row['sensitivity'].append({'kappa':float(kap),
+                'mmu':estimate(target_scores(ordered,pos,kap)),
+                'ordinal':estimate(target_scores(virtual,pos,kap)),
+                'full':capped_bound(profiles[:,j],free)})
+        row.update({name:row['sensitivity'][0][name] for name in ('mmu','ordinal','full')})
+        result['curves'].append(row);save(path,result)
+        print('Season length',k,'complete',flush=True)
+    result['complete']=True;save(path,result)
+
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--draws', type=int, default=300000)
-    parser.add_argument('--h2h-draws', type=int, default=10000)
-    parser.add_argument('--seed', type=int, default=2026092903)
-    args = parser.parse_args()
-    run(args.output, args.draws, args.h2h_draws, args.seed)
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output',type=Path,default=Path('build/recomputed'))
+    parser.add_argument('--calibration',type=Path)
+    parser.add_argument('--only',choices=['all','nba','mlb','nhl','intro','length'],default='all')
+    parser.add_argument('--draws',type=int,default=300000)
+    parser.add_argument('--bound-draws','--h2h-draws',dest='bound_draws',type=int,default=10000)
+    parser.add_argument('--max-k',type=int,default=20)
+    parser.add_argument('--quick',action='store_true',help='Use 2,000 seasons, 32 bound profiles and a sparse kappa grid.')
+    args=parser.parse_args()
+    if args.quick:args.draws,args.bound_draws=2000,32
+    if args.draws<2 or args.bound_draws<2 or not 1<=args.max_k<=20:
+        parser.error('At least two draws and 1 <= max-k <= 20 are required')
+    args.output.mkdir(parents=True,exist_ok=True)
+    inputs={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(ROOT.glob('*.py'))+sorted(ROOT.glob('*.c'))+sorted((ROOT/'data').glob('*')) if p.is_file()}
+    settings={'draws':args.draws,'bound_draws':args.bound_draws,'max_k':args.max_k,
+              'quick':args.quick,'inputs':inputs}
+    if args.calibration:settings['calibration_sha256']=hashlib.sha256(args.calibration.read_bytes()).hexdigest()
+    manifest=args.output/'run-settings.json'
+    if manifest.exists() and json.loads(manifest.read_text())!=settings:
+        raise ValueError('Use a fresh output directory after changing code, inputs or run settings')
+    save(manifest,settings)
+    cpath=args.output/'calibration.json'
+    calibration=json.loads(args.calibration.read_text()) if args.calibration else (
+        json.loads(cpath.read_text()) if cpath.exists() else {})
+    leagues=('nba','mlb','nhl') if args.only=='all' else (('nba',) if args.only in ('intro','length') else (args.only,))
+    for league in leagues:
+        if league not in calibration:
+            print('Fitting',league,flush=True)
+            calibration[league]=calibrate_league(league)
+            save(cpath,calibration)
+        logs,records,donors=league_draws(league,calibration[league],args.draws,args.bound_draws,args.output)
+        if args.only in ('all',league):
+            for setting in ('single-pick','full-draft'):
+                balanced_comparison(league,setting,calibration[league],logs,records,donors,args.output,args.quick)
+        if league=='nba':
+            if args.only in ('all','intro'):introduction(calibration[league],logs,args.output,args.quick)
+            if args.only in ('all','length'):season_length(calibration[league],logs,donors,args.output,args.max_k)
+    save(cpath,calibration)
+    print('Finished',args.only,'in',args.output,flush=True)
 
-def kappa_grid():
-    base = [0.0, 1e-05, 2e-05, 5e-05, 0.0001, 0.0002, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.2, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26, 0.27, 0.28, 0.29, 0.3, 0.31, 0.32, 0.33, 0.3333333333333333, 0.34, 0.35000000000000003, 0.36, 0.37, 0.38, 0.39, 0.4, 0.41000000000000003, 0.42, 0.43, 0.44, 0.45, 0.46, 0.47000000000000003, 0.48, 0.49, 0.5, 0.51, 0.52, 0.53, 0.54, 0.55, 0.56, 0.5700000000000001, 0.58, 0.59, 0.6, 0.61, 0.62, 0.63, 0.64, 0.65, 0.66, 0.67, 0.68, 0.6900000000000001, 0.7000000000000001, 0.71, 0.72, 0.73, 0.74, 0.75, 0.76, 0.77, 0.78, 0.79, 0.8, 0.81, 0.8200000000000001, 0.8300000000000001, 0.84, 0.85, 0.86, 0.87, 0.88, 0.89, 0.9, 0.91, 0.92, 0.93, 0.9400000000000001, 0.9500000000000001, 0.96, 0.97, 0.98, 0.99, 1.0]
-    return sorted(set(base) | set(np.linspace(0, .2, 101)) | {16/135, 221/3256})
 
-if __name__ == '__main__':
+def target_scores(ordered,positions,kappa):
+    ordered=np.asarray(ordered,float)
+    # A common shift in win totals has no effect on a single-pick lottery.
+    shifted=ordered-ordered[:,:1]
+    levels=np.min((1+kappa*np.cumsum(shifted,axis=1))/np.arange(1,ordered.shape[1]+1),axis=1)
+    return np.maximum(levels-kappa*shifted[np.arange(len(ordered)),positions],0)
+
+
+def rank_scores(records,targets,seed_values):
+    target=records[np.arange(len(records)),targets]
+    start=(records<target[:,None]).sum(axis=1)
+    size=(records==target[:,None]).sum(axis=1)
+    cum=np.r_[0,np.cumsum(seed_values)]
+    return (cum[start+size]-cum[start])/size
+
+def nested_records(logs, max_k, base_seed, extra_seed, destination=None):
+    """Nest seasons while exactly reproducing the saved three-game sampler.
+
+    Conditional on each pair's original three-game binomial count, sample a
+    uniformly ordered first and second game. Append independent games after
+    game three. Every k marginal is the correct balanced season distribution.
+    """
+    logs = np.asarray(logs)
+    draws, n = logs.shape
+    shape = (max_k, draws, n)
+    records = (np.zeros(shape, dtype=np.int16) if destination is None else
+               np.lib.format.open_memmap(destination, mode='w+', dtype=np.int16, shape=shape))
+    records[:] = 0
+    anchor = np.random.default_rng(base_seed)
+    extra = np.random.default_rng(extra_seed)
+    for i in range(n):
+        for j in range(i + 1, n):
+            p = expit(logs[:, i] - logs[:, j])
+            three = anchor.binomial(3, p).astype(np.int16)
+            first = (extra.random(draws) < three / 3).astype(np.int16)
+            second = first + (extra.random(draws) < (three - first) / 2)
+            count = three.copy()
+            for k in range(1, max_k + 1):
+                if k == 1:
+                    wins = first
+                elif k == 2:
+                    wins = second
+                elif k == 3:
+                    wins = three
+                else:
+                    count += extra.random(draws) < p
+                    wins = count
+                records[k - 1, :, i] += wins
+                records[k - 1, :, j] += k - wins
+        if destination is not None and i % 5 == 0:
+            print(f'Nested season generation: team {i + 1}/{n}', flush=True)
+    if destination is not None:
+        records.flush()
+    return records
+
+
+if __name__=='__main__':
     main()
+
