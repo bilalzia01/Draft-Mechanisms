@@ -59,3 +59,133 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+Full-paper data additions, December 1, 2026
+==========================================
+
+MLB: completed non-tied regular-season games from 2015-2025, excluding
+2020. Source: MLB Stats API. NHL: final regular-season games from seasons
+ending 2015-2025, excluding 2020 and 2021. Source: SportsDataverse NHL
+schedules. NHL final scores include overtime/shootout outcomes.
+
+Normalized CSV fields: season, id, date, home, away, outcome, neutral.
+Outcome is one for a home win, zero for an away win. Neutral is zero or one.
+All regular-season games are retained before the early-season filter.
+MLB repeated suspended-game entries are deduplicated by game ID at the
+latest recorded completion date; conflicting outcomes are rejected.
+NHL duplicate IDs and tied final scores are rejected.
+
+Neutral-site classification uses case-insensitive substring matching on
+venue names (plus the MLB game description). MLB markers: tokyo, london,
+mexico, monterrey, hiram, san juan, sydney. NHL markers: czech, prague, o2,
+avicii, ericsson, globe, nokia, tampere, hartwall, sap garden, helsinki.
+The early filter sorts by date and numeric game ID within each season.
+A game is selected only when both teams have fewer than 50 earlier games
+for MLB or 25 for NHL. Every game updates both prior-game counts.
+
+These are factual outcome tables derived from the named sources. The NBA
+archive's MIT notice above applies to that source; it is not represented
+as a license for the other sources or for this project's original code.
+
+Normalized file checksums (SHA-256)
+---------------------------------
+mlb-games.csv: 06d3ff520e12c714bacb259612b0d5e3239b06a08e6655ec340d5ab43dbcbcfc (24294 rows)
+nhl-games.csv: e15c7f181759052cefacc6534116213f624e94ad5e6f75cdb6cf4ea7318ba7a0 (11480 rows)
+pick-values.csv: 1aebdc14e3dc201c2352f7f8e811ab3ea0dc841d4fbbe65bf0ac81690725b8b7 (92 rows)
+
+Archived upstream responses retrieved November 25, 2026
+------------------------------------------------------
+
+mlb-2015.json
+URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2015&gameTypes=R
+SHA-256: 74eb0e14985b7379b56a09a8ae68d9de0224865984bf999ec3e56f89df7cae7b
+
+mlb-2016.json
+URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2016&gameTypes=R
+SHA-256: 875e3e873d4ace45b29fd69b8c72c51b31b93cfcf215d42aeb57ba99a46c5c10
+
+mlb-2017.json
+URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2017&gameTypes=R
+SHA-256: b875b64d57e3b007f386c6075f845a46b0d7b18ab887fcd45dbb17c3e79517b5
+
+mlb-2018.json
+URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2018&gameTypes=R
+SHA-256: 1e4f07f54161e93bcfe4823d923fc868ba1cf0d42ecd39ff4d5db7382759aa9c
+
+mlb-2019.json
+URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2019&gameTypes=R
+SHA-256: 18191944f9a672af4f4f161388f4ed16f8bc26356e06c203a8af04cd44ead810
+
+mlb-2021.json
+URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2021&gameTypes=R
+SHA-256: 30f58024eda83d94d03ee3d097bd5bf28760d7931eb28edb5770272d0fb44059
+
+mlb-2022.json
+URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2022&gameTypes=R
+SHA-256: 11eeea60d8fa2616e66a191d9e0d3b0c30185c6e5fc3d5786884a0c4b1e1ba86
+
+mlb-2023.json
+URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2023&gameTypes=R
+SHA-256: eb8b18a8a25c1bf017f6512b7770f0ecfcc0f69c04dac38707e874046788ef68
+
+mlb-2024.json
+URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2024&gameTypes=R
+SHA-256: 9733d248b6a6d1635eb91802f504d70ebedc49b5aa87e7ae962cafb40b18879b
+
+mlb-2025.json
+URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2025&gameTypes=R
+SHA-256: a8e90faf13a67f04762e019c465e38c66def1d7c4fbc8621c47cb0785fac2948
+
+nhl-2015.csv
+URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2015.csv
+SHA-256: 2ca048931adfbab2f7585d7cd8f2ac38c45a7cb3b03c241ab812712ee3851f20
+
+nhl-2016.csv
+URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2016.csv
+SHA-256: c0d06da7a923f2cd040ab12525cc4e8e5d95ca49685a70f787cfa2d736a374ac
+
+nhl-2017.csv
+URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2017.csv
+SHA-256: 9e079bdd2ad1fc58c76c471466ff098a946be09a2335726abb6aec272b20edcb
+
+nhl-2018.csv
+URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2018.csv
+SHA-256: 395d3c6597638bd50f1d74976fc470684b727c28356a930f86e01a618575c47c
+
+nhl-2019.csv
+URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2019.csv
+SHA-256: a3e0d67c4e98be185ba1e7a28a011d349cd189c3decdf333fcd59e5afc4bb201
+
+nhl-2022.csv
+URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2022.csv
+SHA-256: d66299814233f8383bb2fe39ef38fb179cb2def2237064a42aa0650a8ce08376
+
+nhl-2023.csv
+URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2023.csv
+SHA-256: 3c8d018614a2da318476963bded45bd614da29ff86441deb08e95eab69d6725d
+
+nhl-2024.csv
+URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2024.csv
+SHA-256: 97c6db32ddb73717526b680bd8aa86235d36c15c3991068d5786ae41e1b07de7
+
+nhl-2025.csv
+URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2025.csv
+SHA-256: a4727d59b97191df18dd2e9ec0a928c73456cbb9dc7024f1c2c3ec33cfab63aa
+
+Pick values
+-----------
+NBA: Aaron Barzilai, Assessing the Relative Value of Draft Position in the
+NBA Draft, Table 2, first 30 picks. Published percentages divided by 100.
+https://82games.com/barzilai1.htm
+
+MLB: Craig Edwards, An Update on How to Value Draft Picks, April 5, 2019.
+First 30 published present-value estimates divided by the first-pick value
+of 45.5 million dollars. Values include production, discounting and signing
+cost, rather than observed pick-for-pick trade prices.
+https://blogs.fangraphs.com/an-update-on-how-to-value-draft-picks/
+
+NHL: Michael Schuckers, 2016 Draft Pick Value Chart, slots 1-32, divided by
+1000. A first-seven-season time-on-ice value proxy. Slots 31-32 in that
+historical chart are used for the model's 32-pick first round.
+https://www.statsportsconsulting.com/wp-content/uploads/DraftPickValueChart2016_Schuckers.pdf

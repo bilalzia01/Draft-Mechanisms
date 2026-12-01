@@ -1,0 +1,93 @@
+league,pick,normalized_value,source
+nba,1,1.0,Barzilai Table 2
+nba,2,0.92,Barzilai Table 2
+nba,3,0.87,Barzilai Table 2
+nba,4,0.83,Barzilai Table 2
+nba,5,0.78,Barzilai Table 2
+nba,6,0.74,Barzilai Table 2
+nba,7,0.7,Barzilai Table 2
+nba,8,0.66,Barzilai Table 2
+nba,9,0.63,Barzilai Table 2
+nba,10,0.59,Barzilai Table 2
+nba,11,0.56,Barzilai Table 2
+nba,12,0.53,Barzilai Table 2
+nba,13,0.5,Barzilai Table 2
+nba,14,0.47,Barzilai Table 2
+nba,15,0.45,Barzilai Table 2
+nba,16,0.42,Barzilai Table 2
+nba,17,0.4,Barzilai Table 2
+nba,18,0.38,Barzilai Table 2
+nba,19,0.36,Barzilai Table 2
+nba,20,0.34,Barzilai Table 2
+nba,21,0.32,Barzilai Table 2
+nba,22,0.3,Barzilai Table 2
+nba,23,0.29,Barzilai Table 2
+nba,24,0.27,Barzilai Table 2
+nba,25,0.26,Barzilai Table 2
+nba,26,0.24,Barzilai Table 2
+nba,27,0.23,Barzilai Table 2
+nba,28,0.22,Barzilai Table 2
+nba,29,0.21,Barzilai Table 2
+nba,30,0.2,Barzilai Table 2
+mlb,1,1.0,Edwards 2019
+mlb,2,0.9142857142857144,Edwards 2019
+mlb,3,0.8395604395604396,Edwards 2019
+mlb,4,0.7648351648351648,Edwards 2019
+mlb,5,0.701098901098901,Edwards 2019
+mlb,6,0.643956043956044,Edwards 2019
+mlb,7,0.6021978021978022,Edwards 2019
+mlb,8,0.5692307692307692,Edwards 2019
+mlb,9,0.5384615384615384,Edwards 2019
+mlb,10,0.5120879120879122,Edwards 2019
+mlb,11,0.4879120879120879,Edwards 2019
+mlb,12,0.46373626373626375,Edwards 2019
+mlb,13,0.44395604395604393,Edwards 2019
+mlb,14,0.421978021978022,Edwards 2019
+mlb,15,0.40439560439560435,Edwards 2019
+mlb,16,0.3868131868131868,Edwards 2019
+mlb,17,0.36923076923076925,Edwards 2019
+mlb,18,0.35384615384615387,Edwards 2019
+mlb,19,0.3384615384615385,Edwards 2019
+mlb,20,0.3252747252747253,Edwards 2019
+mlb,21,0.3098901098901099,Edwards 2019
+mlb,22,0.2989010989010989,Edwards 2019
+mlb,23,0.2857142857142857,Edwards 2019
+mlb,24,0.27472527472527475,Edwards 2019
+mlb,25,0.26373626373626374,Edwards 2019
+mlb,26,0.25274725274725274,Edwards 2019
+mlb,27,0.24395604395604395,Edwards 2019
+mlb,28,0.23516483516483516,Edwards 2019
+mlb,29,0.2263736263736264,Edwards 2019
+mlb,30,0.22197802197802197,Edwards 2019
+nhl,1,1.0,Schuckers 2016
+nhl,2,0.904,Schuckers 2016
+nhl,3,0.809,Schuckers 2016
+nhl,4,0.729,Schuckers 2016
+nhl,5,0.658,Schuckers 2016
+nhl,6,0.594,Schuckers 2016
+nhl,7,0.538,Schuckers 2016
+nhl,8,0.497,Schuckers 2016
+nhl,9,0.456,Schuckers 2016
+nhl,10,0.422,Schuckers 2016
+nhl,11,0.397,Schuckers 2016
+nhl,12,0.377,Schuckers 2016
+nhl,13,0.364,Schuckers 2016
+nhl,14,0.352,Schuckers 2016
+nhl,15,0.338,Schuckers 2016
+nhl,16,0.324,Schuckers 2016
+nhl,17,0.309,Schuckers 2016
+nhl,18,0.296,Schuckers 2016
+nhl,19,0.281,Schuckers 2016
+nhl,20,0.265,Schuckers 2016
+nhl,21,0.246,Schuckers 2016
+nhl,22,0.227,Schuckers 2016
+nhl,23,0.205,Schuckers 2016
+nhl,24,0.191,Schuckers 2016
+nhl,25,0.179,Schuckers 2016
+nhl,26,0.169,Schuckers 2016
+nhl,27,0.162,Schuckers 2016
+nhl,28,0.157,Schuckers 2016
+nhl,29,0.156,Schuckers 2016
+nhl,30,0.156,Schuckers 2016
+nhl,31,0.155,Schuckers 2016
+nhl,32,0.154,Schuckers 2016
