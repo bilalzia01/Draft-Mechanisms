@@ -19,7 +19,7 @@ python plot.py --results build/recomputed --output build/figures
 
 Figures are saved as PDF, PNG, SVG, and CSV in `build/figures`.
 The full run uses 300,000 seasons and 10,000 strength profiles for the bounds.
-It can take substantial time. Saved stages let interrupted runs resume.
+The run saves checkpoints and can be resumed with the same command.
 Use a fresh output directory after changing code, data, or run settings.
 
 For a quick check after calibration (2,000 seasons, 32 bound profiles):
@@ -29,8 +29,8 @@ python simulate.py --quick --max-k 3 --calibration build/calibration.json --outp
 python plot.py --results build/quick --output build/quick-figures
 ```
 
-Use `--only nba`, `mlb`, `nhl`, `intro`, or `length` to select an experiment.
-Optional acceleration with an existing C compiler, before simulation:
+Select an experiment with `--only nba`, `--only mlb`, `--only nhl`,
+`--only intro`, or `--only length`. To compile the optional C accelerator:
 
 ```sh
 mkdir -p build
@@ -50,12 +50,12 @@ cc -O3 -shared -fPIC pava_batch.c -o build/pava_batch.so
 Single-pick accuracy measures selection of the weakest team. Full-draft accuracy
 uses normalized pick values and strength-rank weights proportional to
 `exp(-(r-1)/5)`. Lottery comparisons use the paper's simplified rank models.
-Bounds and accuracies are Monte Carlo estimates; optional `plot.py --bands`
-shows simulation uncertainty conditional on the fitted inputs.
+Results are Monte Carlo estimates. Add `--bands` to the plotting command for
+pointwise intervals; these measure simulation error with calibration and
+valuations held fixed.
 
 ## Data
 
 `data/` contains NBA, MLB, and NHL game outcomes and normalized pick values.
-[Source notes](data/source.txt) give origins, selection rules, checksums, and the
-NBA source license. Generated results are saved locally and excluded from Git.
-An original-code license has not been assigned.
+[Source notes](data/source.txt) list the data sources, selection rules, checksums,
+and NBA data license. Simulation outputs are generated locally.
