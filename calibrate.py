@@ -1,4 +1,3 @@
-"""Pooled early-season Bradley-Terry fit by Laplace marginal likelihood."""
 from __future__ import annotations
 import csv
 import hashlib

@@ -1,4 +1,3 @@
-"""Reproduce the numerical comparisons in From Ranks to Records."""
 import argparse
 import hashlib
 import json
@@ -80,7 +79,6 @@ def kappa_grid(league, setting, quick=False):
 
 
 def ordinal_grid(base, virtual):
-    """Include the single-pick allocation's exact piecewise-linear knots."""
     denominators = (virtual[:, 1:]*np.arange(1, virtual.shape[1])
                     - np.cumsum(virtual, axis=1)[:, :-1])
     positive = np.unique(denominators[denominators > 0])
@@ -238,8 +236,6 @@ def introduction(calibration, logs, output, quick):
     for name,matrix in matrices('nba').items():
         q=matrix[:,0]
         cutoff=ic_cutoff(q,schedule_template())
-        # The largest unrestricted rank change can violate the total season
-        # budget. Check the established feasible 82-game cutoffs instead.
         expected = {'nba_2019_2026':16/135, 'nba_2027':221/3256}[name]
         if abs(cutoff['cutoff']-expected) > 2e-12:
             raise AssertionError('Introduction cutoff changed from its exact reference')
@@ -295,7 +291,7 @@ def season_length(calibration, logs, donors, output, max_k):
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=argparse.ArgumentParser(description='Reproduce the numerical comparisons in From Ranks to Records.')
     parser.add_argument('--output',type=Path,default=Path('build/recomputed'))
     parser.add_argument('--calibration',type=Path)
     parser.add_argument('--only',choices=['all','nba','mlb','nhl','intro','length'],default='all')
@@ -339,7 +335,6 @@ def main():
 
 def target_scores(ordered,positions,kappa):
     ordered=np.asarray(ordered,float)
-    # A common shift in win totals has no effect on a single-pick lottery.
     shifted=ordered-ordered[:,:1]
     levels=np.min((1+kappa*np.cumsum(shifted,axis=1))/np.arange(1,ordered.shape[1]+1),axis=1)
     return np.maximum(levels-kappa*shifted[np.arange(len(ordered)),positions],0)
@@ -353,12 +348,6 @@ def rank_scores(records,targets,seed_values):
     return (cum[start+size]-cum[start])/size
 
 def nested_records(logs, max_k, base_seed, extra_seed, destination=None):
-    """Nest seasons while exactly reproducing the saved three-game sampler.
-
-    Conditional on each pair's original three-game binomial count, sample a
-    uniformly ordered first and second game. Append independent games after
-    game three. Every k marginal is the correct balanced season distribution.
-    """
     logs = np.asarray(logs)
     draws, n = logs.shape
     shape = (max_k, draws, n)

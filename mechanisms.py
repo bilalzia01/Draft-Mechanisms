@@ -1,4 +1,3 @@
-"""Batched PAVA, checked against scipy.optimize.isotonic_regression."""
 import numpy as np
 import ctypes
 from pathlib import Path

@@ -1,4 +1,3 @@
-"""Draw the full paper's eight simulation figures from generated results."""
 import argparse
 import csv
 import json
@@ -141,7 +140,7 @@ def write_table(path,result):
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=argparse.ArgumentParser(description="Draw the full paper's eight simulation figures from generated results.")
     parser.add_argument('--results',type=Path,default=Path('build/recomputed'))
     parser.add_argument('--output',type=Path,default=Path('build/figures'))
     parser.add_argument('--bands',action='store_true',help='Show approximate pointwise simulation intervals.')

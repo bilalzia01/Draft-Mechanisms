@@ -1,4 +1,3 @@
-"""Record-geometry ordinal bound and profilewise donor upper bound."""
 from __future__ import annotations
 import math
 from functools import lru_cache
@@ -203,13 +202,6 @@ from scipy.fft import rfft, irfft, next_fast_len
 from scipy.special import softmax
 
 def unit_gap_witnesses(sizes, k):
-    """Try explicit score sequences proving every positive minimum gap is one.
-
-    Start with consecutive group scores and increase at most two gaps by one
-    to satisfy the total-win congruence. Verify every generalized tournament
-    score inequality. Retain candidates only if their unit gaps jointly cover
-    every group boundary; otherwise use the original exact oracle.
-    """
     n=sum(sizes); m=len(sizes); total=k*n*(n-1)//2
     weighted=sum(i*int(b) for i,b in enumerate(sizes))
     suffix=n-np.cumsum(sizes)[:-1]
@@ -235,12 +227,6 @@ def unit_gap_witnesses(sizes, k):
 
 
 def pattern_levels(masks, n, k, unit_sources):
-    """Exact minimum gaps, reusing only unit-gap proofs at smaller same-parity k.
-
-    Adding two games per pair, one win each, adds n-1 wins to every team.
-    It preserves all ties and gaps. Thus a certified unit gap remains minimal
-    at k+2; nonunit gaps are never transferred using this argument.
-    """
     levels = np.empty((len(masks), n), dtype=np.int16)
     oracle = None
     computed = reused = nonunit = constructive = 0
@@ -278,8 +264,6 @@ def repeated_pmfs(donor_logs, k):
     pmfs = irfft(rfft(base, n=length, axis=-1)**k, n=length, axis=-1)[..., :maximum+1]
     if np.min(pmfs) < -2e-13:
         raise ArithmeticError('Unexpected negative mass in repeated-round convolution')
-    # Remove only signed FFT roundoff at zero-probability tails, then restore
-    # unit mass. Check the exact first moment independently afterwards.
     pmfs = np.maximum(pmfs, 0)
     pmfs /= pmfs.sum(axis=-1, keepdims=True)
     np.testing.assert_allclose(pmfs @ np.arange(maximum+1),
@@ -310,7 +294,6 @@ def donor_values(logs, k, kappas):
                 intercept = mass/(size+mass)
                 slope = (cost_sum + moment-mass*weakest_mean)/(size+mass)
                 np.minimum(values, intercept[:,None]+slope[:,None]*kappas, out=values)
-                # L candidates use [cost_low, cost_low, ..., cost_high].
                 cumulative = np.cumsum(np.column_stack([costs[:,low], costs[:,low:high+1]]), axis=1)
                 demands = np.arange(1, size+2)
                 lower = (mass[:,None,None] + cumulative[:,:,None]*kappas)/demands[None,:,None]
@@ -318,7 +301,6 @@ def donor_values(logs, k, kappas):
     return output
 
 def trial_pmfs(log_opponents,k,log_trials):
-    """Exponential tilts of one common win PMF, with fixed opponents."""
     batch,n=log_opponents.shape;maximum=k*n
     base=np.zeros((batch,maximum+1));base[:,0]=1;degree=0
     for j in range(n):
@@ -333,12 +315,6 @@ def trial_pmfs(log_opponents,k,log_trials):
 
 
 def coordinate_bounds(log_strengths,values,k,kappas):
-    """Bounds on each strength-ranked team's expected draft value.
-
-    Uses the assignment-budget donor H inequality for every prefix of
-    strictly higher strength ranks. Output: profiles x ranks x kappas.
-    No utility monotonicity is imposed on the candidate H2H rule.
-    """
     logs=np.asarray(log_strengths,float);v=np.asarray(values,float);grid=np.asarray(kappas,float)
     batch,n=logs.shape
     if len(v)!=n or np.any(np.diff(v)>0) or np.any(v<0) or np.any(np.diff(logs,axis=1)<0):
@@ -357,8 +333,6 @@ def coordinate_bounds(log_strengths,values,k,kappas):
             envelope=np.maximum(envelope,pmfs[:,count-1]);costsum+=costs[:,count-1]
             mass=envelope.sum(axis=1);moment=envelope@wins
             sorted_weights=np.sort(pmfs[:,:count,:],axis=1)[:,::-1,:]
-            # At each win count, rearrangement pairs the largest coefficient
-            # (the envelope) with v1, then the donor coefficients with v2,... .
             budget=v[0]*mass+np.sum(sorted_weights*v[None,1:count+1,None],axis=(1,2))
             denominator=count+mass
             intercept=budget/denominator
@@ -370,7 +344,6 @@ def coordinate_bounds(log_strengths,values,k,kappas):
 
 
 def prefix_bounds(caps,values):
-    """Combine coordinate caps with every subset's assignment-value capacity."""
     caps=np.asarray(caps);v=np.asarray(values);n=len(v);V=np.r_[0,np.cumsum(v)]
     result=np.empty_like(caps)
     for m in range(1,n):

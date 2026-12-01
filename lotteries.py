@@ -1,4 +1,3 @@
-"""League-specific inputs and rank-lottery benchmarks for the balanced model."""
 from collections import Counter
 from functools import lru_cache
 import itertools
@@ -9,11 +8,6 @@ MLB_WEIGHTS = np.array([16.5,16.5,16.5,13.25,10,7.5,5.5,3.9,2.7,1.8,1.4,1.1,.9,.
 NHL_WEIGHTS = np.array([185,135,115,95,85,75,65,60,50,35,30,25,20,15,5,5])
 
 def weighted_lottery(weights, draws, n):
-    """Exact finite-state probability calculation, evaluated in float64.
-
-    Select `draws` distinct seeds sequentially with fixed relative weights;
-    remaining seeds retain their original order. No Monte Carlo lottery noise.
-    """
     weights = np.asarray(weights, float); m = len(weights)
     if not 0 <= draws <= m <= n or np.any(weights<=0): raise ValueError('Invalid lottery')
     result = np.zeros((n,n)); states = {0:1.}
@@ -34,11 +28,6 @@ def weighted_lottery(weights, draws, n):
     return result
 
 def nhl_order(first, second):
-    """Two NHL draws, ten-slot limit and positions locked by draw one.
-
-    Seeds/positions are zero-based. Official 2025 procedural PDF, pages9–13.
-    If seed1 receives pick1 by default it still participates in draw two.
-    """
     if first == second or not 0 <= first < 16 or not 0 <= second < 16:
         raise ValueError('Two distinct lottery seeds required')
     locked = {max(0, first-10):first}
@@ -60,7 +49,6 @@ def nhl_matrix():
     return result
 
 def early_games(games, limit):
-    """Keep a game only while BOTH teams have fewer than limit prior games."""
     counts=Counter();selected=[]
     for game in sorted(games,key=lambda g:(g['date'],g['id'])):
         h,a=game['home'],game['away']
@@ -95,14 +83,6 @@ def _witness(n,k,counts,category,t):
     return X
 
 def ic_cutoff(seed_values,k):
-    """Worst one-game losing gain, with an attaining physical outcome.
-
-    Enumerate every possible ordering/tie transition relative to the changed
-    team's record. Search candidates from largest gain down, discarding a
-    candidate only after testing physical feasibility at EVERY win total.
-    Flow feasibility is integral; probabilities/cutoff are float64, not a
-    rational dual certificate. A tolerance of 2e-12 checks attainment.
-    """
     q=np.asarray(seed_values,float);n=len(q);cum=np.r_[0,np.cumsum(q)];candidates=[]
     for lower in range(n-1):
         for tied in range(n-1-lower):
@@ -115,7 +95,6 @@ def ic_cutoff(seed_values,k):
                     candidates.append((float(gain),(lower,tied,above,higher),d))
     candidates.sort(reverse=True,key=lambda c:c[0])
     maximum=int(np.asarray(k).sum(axis=1)[0]) if np.ndim(k) else k*(n-1)
-    # Middle records are most often feasible; this ordering changes speed only.
     records_to_try=sorted(range(maximum),key=lambda t:abs(t-maximum/2))
     rejected=0
     for gain,counts,d in candidates:
@@ -136,7 +115,6 @@ def ic_cutoff(seed_values,k):
 
 @lru_cache(maxsize=1)
 def nba_2019_matrix():
-    """Fixed untied lottery seeds: draw four; remaining picks in seed order."""
     weights=np.array([140,140,140,125,105,90,75,60,45,30,20,15,10,5],float)
     result=np.zeros((30,30))
     for chosen in itertools.permutations(range(14),4):
@@ -151,11 +129,6 @@ def nba_2019_matrix():
 
 @lru_cache(maxsize=1)
 def nba_2027_matrix():
-    """3-2-1 class DP, no history restrictions, relegated-team pick-12 floor.
-
-    Whole-league rank proxy: 3 relegated, 7 other non-Play-In, 4 lower
-    Play-In, 2 upper Play-In losers. It does not simulate conferences.
-    """
     counts=(3,7,4,2);weights=np.array([2,3,2,1])
     states={counts:1.};category=np.zeros((4,16))
     for position in range(16):

@@ -1,4 +1,3 @@
-/* Batched equal-weight PAVA. No model logic beyond isotonic regression. */
 #include <stdlib.h>
 #include <stddef.h>
 int mmu_batch(const double *w, const double *v, double kappa,
