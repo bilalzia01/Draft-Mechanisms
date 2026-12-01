@@ -1,42 +1,66 @@
-DATA SOURCE
+DATA AND SOURCES
 
-Neil Paine NBA Elo archive; factual game-result columns only.
+All inputs needed for calibration and simulation are included. No data download
+is required. Game files contain outcomes; Elo ratings do not enter the model.
 
-Repository: https://github.com/Neil-Paine-1/NBA-elo
-Source file: https://github.com/Neil-Paine-1/NBA-elo/blob/37db89481b02cbdf5f7d0bc1e41271ebb11bd283/NBA%20Elo%202025%20-%20nba_elo.csv
-Source commit: 37db89481b02cbdf5f7d0bc1e41271ebb11bd283
-Source file Git blob SHA: 4752ac88d1d5e62c430914767e4e56d91560a5df
-Retrieved: 2026-09-29
-
-INCLUDED DATA
-
+NBA
 Data file: games.csv
-Rows: 25295
-Seasons: 2004-05 through 2024-25 (season ending years 2005 through 2025)
 Data SHA-256: e625071eba27d8053815ceb2f1a2b5df3df336a60c75b8cbc393b3de25cfdb49
-Parent extraction SHA-256: 340d00a74ec5a69d23578eb682a5f9af7c682bf6190817b358a30b5e2064c1d8
-
+25,295 source rows; seasons 2004-05 through 2024-25. Retrieved September 29, 2026.
+Source: Neil Paine's NBA Elo archive, pinned at commit
+37db89481b02cbdf5f7d0bc1e41271ebb11bd283:
+https://github.com/Neil-Paine-1/NBA-elo/blob/37db89481b02cbdf5f7d0bc1e41271ebb11bd283/NBA%20Elo%202025%20-%20nba_elo.csv
 Columns: date, season, neutral, playoff, team1, team2, score1, score2, is_home.
-Keep rows with a blank or NA playoff field and one perspective per game:
-the home row, or the alphabetically first team on neutral courts.
-No Elo rating or forecast enters calibration.
+Use non-playoff rows, one perspective per game (home, or alphabetically first
+team at neutral sites). Exclude NBA Cup finals: IND-LAL on 2023-12-09 and
+MIL-OKC on 2024-12-17. The early-game filter excludes the later Play-In rows.
 
-CALIBRATION SAMPLE
+MLB
+mlb-games.csv: 24,294 games; seasons 2015-2025, excluding 2020.
+Source: MLB Stats API, retrieved November 25, 2026; replace YYYY with the season:
+https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=YYYY&gameTypes=R
+Keep completed, non-tied regular-season games. Deduplicate suspended games by
+ID at the latest recorded completion date; reject conflicting outcomes.
+SHA-256: 06d3ff520e12c714bacb259612b0d5e3239b06a08e6655ec340d5ab43dbcbcfc
 
-Calibration excludes the two NBA Cup finals listed below, then keeps games
-where both teams have fewer than 25 previous regular-season games.
-Some source non-playoff rows are Play-In games; these are outside the
-early-season fitting window.
+NHL
+nhl-games.csv: 11,480 games; seasons ending 2015-2025, excluding 2020 and 2021.
+Source: SportsDataverse, retrieved November 25, 2026; replace YYYY with the
+season-ending year:
+https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_YYYY.csv
+Keep final regular-season games; reject duplicate IDs and tied final scores.
+Overtime and shootout wins count as wins, not standings points.
+SHA-256: e15c7f181759052cefacc6534116213f624e94ad5e6f75cdb6cf4ea7318ba7a0
 
-Excluded NBA Cup finals, which do not count as regular-season games:
+MLB/NHL columns: season, id, date, home, away, outcome, neutral.
+Outcome is 1 for a home win and 0 otherwise; neutral is 0 or 1. Neutral flags
+use venue-name substrings (also game descriptions for MLB):
+MLB: tokyo, london, mexico, monterrey, hiram, san juan, sydney.
+NHL: czech, prague, o2, avicii, ericsson, globe, nokia, tampere, hartwall,
+sap garden, helsinki. Sort by date and numeric game ID within each season.
 
-2023-12-09: IND vs LAL
-https://www.nba.com/pacers/news/rewind-pacers-lakers-231209
+CALIBRATION SELECTION
+Keep a game only while both teams have fewer than 25 prior games (NBA/NHL)
+or 50 (MLB); every game updates the counts. Selected totals: NBA 7,674,
+MLB 7,375, NHL 3,412. Early-season selection does not establish no tanking.
 
-2024-12-17: MIL vs OKC
-https://www.nba.com/news/starting-5-dec-18-2024
+PICK VALUES
+pick-values.csv: 92 values, normalized to pick 1 = 1.
+SHA-256: 1aebdc14e3dc201c2352f7f8e811ab3ea0dc841d4fbbe65bf0ac81690725b8b7
+NBA: Aaron Barzilai, Assessing the Relative Value of Draft Position in the NBA
+Draft, Table 2, picks 1-30; published percentages divided by 100.
+https://82games.com/barzilai1.htm
+MLB: Craig Edwards, An Update on How to Value Draft Picks (April 5, 2019),
+picks 1-30; present-value estimates divided by $45.5 million.
+https://blogs.fangraphs.com/an-update-on-how-to-value-draft-picks/
+NHL: Michael Schuckers, 2016 Draft Pick Value Chart, slots 1-32 divided by
+1000; first-seven-season time-on-ice proxy, including historical slots 31-32.
+https://www.statsportsconsulting.com/wp-content/uploads/DraftPickValueChart2016_Schuckers.pdf
+These are historical valuation inputs, not newly estimated trade prices.
 
-UPSTREAM LICENSE
+NBA SOURCE LICENSE
+The following upstream notice applies to the NBA source, not the MLB/NHL
+sources or this project's original code.
 
 MIT License
 
@@ -59,133 +83,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-
-Full-paper data additions, December 1, 2026
-==========================================
-
-MLB: completed non-tied regular-season games from 2015-2025, excluding
-2020. Source: MLB Stats API. NHL: final regular-season games from seasons
-ending 2015-2025, excluding 2020 and 2021. Source: SportsDataverse NHL
-schedules. NHL final scores include overtime/shootout outcomes.
-
-Normalized CSV fields: season, id, date, home, away, outcome, neutral.
-Outcome is one for a home win, zero for an away win. Neutral is zero or one.
-All regular-season games are retained before the early-season filter.
-MLB repeated suspended-game entries are deduplicated by game ID at the
-latest recorded completion date; conflicting outcomes are rejected.
-NHL duplicate IDs and tied final scores are rejected.
-
-Neutral-site classification uses case-insensitive substring matching on
-venue names (plus the MLB game description). MLB markers: tokyo, london,
-mexico, monterrey, hiram, san juan, sydney. NHL markers: czech, prague, o2,
-avicii, ericsson, globe, nokia, tampere, hartwall, sap garden, helsinki.
-The early filter sorts by date and numeric game ID within each season.
-A game is selected only when both teams have fewer than 50 earlier games
-for MLB or 25 for NHL. Every game updates both prior-game counts.
-
-These are factual outcome tables derived from the named sources. The NBA
-archive's MIT notice above applies to that source; it is not represented
-as a license for the other sources or for this project's original code.
-
-Normalized file checksums (SHA-256)
----------------------------------
-mlb-games.csv: 06d3ff520e12c714bacb259612b0d5e3239b06a08e6655ec340d5ab43dbcbcfc (24294 rows)
-nhl-games.csv: e15c7f181759052cefacc6534116213f624e94ad5e6f75cdb6cf4ea7318ba7a0 (11480 rows)
-pick-values.csv: 1aebdc14e3dc201c2352f7f8e811ab3ea0dc841d4fbbe65bf0ac81690725b8b7 (92 rows)
-
-Archived upstream responses retrieved November 25, 2026
-------------------------------------------------------
-
-mlb-2015.json
-URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2015&gameTypes=R
-SHA-256: 74eb0e14985b7379b56a09a8ae68d9de0224865984bf999ec3e56f89df7cae7b
-
-mlb-2016.json
-URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2016&gameTypes=R
-SHA-256: 875e3e873d4ace45b29fd69b8c72c51b31b93cfcf215d42aeb57ba99a46c5c10
-
-mlb-2017.json
-URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2017&gameTypes=R
-SHA-256: b875b64d57e3b007f386c6075f845a46b0d7b18ab887fcd45dbb17c3e79517b5
-
-mlb-2018.json
-URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2018&gameTypes=R
-SHA-256: 1e4f07f54161e93bcfe4823d923fc868ba1cf0d42ecd39ff4d5db7382759aa9c
-
-mlb-2019.json
-URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2019&gameTypes=R
-SHA-256: 18191944f9a672af4f4f161388f4ed16f8bc26356e06c203a8af04cd44ead810
-
-mlb-2021.json
-URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2021&gameTypes=R
-SHA-256: 30f58024eda83d94d03ee3d097bd5bf28760d7931eb28edb5770272d0fb44059
-
-mlb-2022.json
-URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2022&gameTypes=R
-SHA-256: 11eeea60d8fa2616e66a191d9e0d3b0c30185c6e5fc3d5786884a0c4b1e1ba86
-
-mlb-2023.json
-URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2023&gameTypes=R
-SHA-256: eb8b18a8a25c1bf017f6512b7770f0ecfcc0f69c04dac38707e874046788ef68
-
-mlb-2024.json
-URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2024&gameTypes=R
-SHA-256: 9733d248b6a6d1635eb91802f504d70ebedc49b5aa87e7ae962cafb40b18879b
-
-mlb-2025.json
-URL: https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2025&gameTypes=R
-SHA-256: a8e90faf13a67f04762e019c465e38c66def1d7c4fbc8621c47cb0785fac2948
-
-nhl-2015.csv
-URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2015.csv
-SHA-256: 2ca048931adfbab2f7585d7cd8f2ac38c45a7cb3b03c241ab812712ee3851f20
-
-nhl-2016.csv
-URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2016.csv
-SHA-256: c0d06da7a923f2cd040ab12525cc4e8e5d95ca49685a70f787cfa2d736a374ac
-
-nhl-2017.csv
-URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2017.csv
-SHA-256: 9e079bdd2ad1fc58c76c471466ff098a946be09a2335726abb6aec272b20edcb
-
-nhl-2018.csv
-URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2018.csv
-SHA-256: 395d3c6597638bd50f1d74976fc470684b727c28356a930f86e01a618575c47c
-
-nhl-2019.csv
-URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2019.csv
-SHA-256: a3e0d67c4e98be185ba1e7a28a011d349cd189c3decdf333fcd59e5afc4bb201
-
-nhl-2022.csv
-URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2022.csv
-SHA-256: d66299814233f8383bb2fe39ef38fb179cb2def2237064a42aa0650a8ce08376
-
-nhl-2023.csv
-URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2023.csv
-SHA-256: 3c8d018614a2da318476963bded45bd614da29ff86441deb08e95eab69d6725d
-
-nhl-2024.csv
-URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2024.csv
-SHA-256: 97c6db32ddb73717526b680bd8aa86235d36c15c3991068d5786ae41e1b07de7
-
-nhl-2025.csv
-URL: https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2025.csv
-SHA-256: a4727d59b97191df18dd2e9ec0a928c73456cbb9dc7024f1c2c3ec33cfab63aa
-
-Pick values
------------
-NBA: Aaron Barzilai, Assessing the Relative Value of Draft Position in the
-NBA Draft, Table 2, first 30 picks. Published percentages divided by 100.
-https://82games.com/barzilai1.htm
-
-MLB: Craig Edwards, An Update on How to Value Draft Picks, April 5, 2019.
-First 30 published present-value estimates divided by the first-pick value
-of 45.5 million dollars. Values include production, discounting and signing
-cost, rather than observed pick-for-pick trade prices.
-https://blogs.fangraphs.com/an-update-on-how-to-value-draft-picks/
-
-NHL: Michael Schuckers, 2016 Draft Pick Value Chart, slots 1-32, divided by
-1000. A first-seven-season time-on-ice value proxy. Slots 31-32 in that
-historical chart are used for the model's 32-pick first round.
-https://www.statsportsconsulting.com/wp-content/uploads/DraftPickValueChart2016_Schuckers.pdf
