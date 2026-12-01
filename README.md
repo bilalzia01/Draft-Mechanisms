@@ -30,13 +30,7 @@ python plot.py --results build/quick --output build/quick-figures
 ```
 
 Select an experiment with `--only nba`, `--only mlb`, `--only nhl`,
-`--only intro`, or `--only length`. For faster MMU calculations, compile the
-optional C module before running `simulate.py`:
-
-```sh
-mkdir -p build
-cc -O3 -shared -fPIC pava_batch.c -o build/pava_batch.so
-```
+`--only intro`, or `--only length`.
 
 ## Experiments
 
@@ -68,7 +62,6 @@ simulation error only. Calibration and pick values are held fixed.
 | [mechanisms.py](mechanisms.py) | Calculates MMU allocations and handles tied records. |
 | [bounds.py](bounds.py) | Calculates ordinal and full-information upper bounds. |
 | [lotteries.py](lotteries.py) | Calculates league lottery allocations and tanking-proofness cutoffs. |
-| [pava_batch.c](pava_batch.c) | Optional C version of the MMU calculation. |
 | [data/games.csv](data/games.csv) | NBA game outcomes for calibration. |
 | [data/mlb-games.csv](data/mlb-games.csv) | MLB game outcomes for calibration. |
 | [data/nhl-games.csv](data/nhl-games.csv) | NHL game outcomes for calibration. |
@@ -78,5 +71,5 @@ simulation error only. Calibration and pick values are held fixed.
 | [.gitattributes](.gitattributes) | Sets text line endings and preserves the NBA CSV bytes. |
 
 The commands under Run use `calibrate.py`, `simulate.py`, and `plot.py`.
-The other Python modules are imported automatically. If compiled, the C module
-loads automatically. The CSV files are read directly from `data/`.
+The other Python modules are imported automatically.
+The CSV files are read directly from `data/`.

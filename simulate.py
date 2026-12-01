@@ -305,7 +305,7 @@ def main():
         parser.error('At least two draws and 1 <= max-k <= 20 are required')
     args.output.mkdir(parents=True,exist_ok=True)
     inputs={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in sorted(ROOT.glob('*.py'))+sorted(ROOT.glob('*.c'))+sorted((ROOT/'data').glob('*')) if p.is_file()}
+            for p in sorted(ROOT.glob('*.py'))+sorted((ROOT/'data').glob('*')) if p.is_file()}
     settings={'draws':args.draws,'bound_draws':args.bound_draws,'max_k':args.max_k,
               'quick':args.quick,'inputs':inputs}
     if args.calibration:settings['calibration_sha256']=hashlib.sha256(args.calibration.read_bytes()).hexdigest()

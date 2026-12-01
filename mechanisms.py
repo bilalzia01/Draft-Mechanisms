@@ -1,14 +1,4 @@
 import numpy as np
-import ctypes
-from pathlib import Path
-
-_LIBPATH=Path(__file__).resolve().parent/'build/pava_batch.so'
-_NATIVE=None
-if _LIBPATH.exists():
-    _NATIVE=ctypes.CDLL(str(_LIBPATH)).mmu_batch
-    _ARRAY=np.ctypeslib.ndpointer(dtype=np.float64,flags='C_CONTIGUOUS')
-    _NATIVE.argtypes=[_ARRAY,_ARRAY,ctypes.c_double,ctypes.c_size_t,ctypes.c_size_t,_ARRAY]
-    _NATIVE.restype=ctypes.c_int
 
 def tie_values(sorted_records,values):
     w=np.asarray(sorted_records);v=np.asarray(values,float);batch,n=w.shape
@@ -22,11 +12,6 @@ def mmu_sorted(sorted_records,values,kappa):
     w=np.asarray(sorted_records);v=np.asarray(values,float);batch,n=w.shape
     if np.any(np.diff(w,axis=1)<0) or len(v)!=n or np.any(np.diff(v)>0) or kappa<0:
         raise ValueError('Ordered records, decreasing values and nonnegative kappa required')
-    if _NATIVE is not None:
-        w=np.ascontiguousarray(w,dtype=np.float64);v=np.ascontiguousarray(v)
-        out=np.empty(w.shape,dtype=np.float64)
-        if _NATIVE(w,v,kappa,batch,n,out):raise MemoryError('PAVA workspace')
-        return out
     base=kappa*w;raw=base+v
     sums=np.zeros((batch,n));counts=np.zeros((batch,n),np.int16)
     top=np.full(batch,-1);rows=np.arange(batch)
