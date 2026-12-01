@@ -1,7 +1,7 @@
 DATA AND SOURCES
 
-All inputs needed for calibration and simulation are included. No data download
-is required. Game files contain outcomes; Elo ratings do not enter the model.
+Game outcomes and draft-pick values used in the simulations. NBA calibration
+uses game results; Elo ratings are excluded.
 
 NBA
 Data file: games.csv
@@ -42,7 +42,7 @@ sap garden, helsinki. Sort by date and numeric game ID within each season.
 CALIBRATION SELECTION
 Keep a game only while both teams have fewer than 25 prior games (NBA/NHL)
 or 50 (MLB); every game updates the counts. Selected totals: NBA 7,674,
-MLB 7,375, NHL 3,412. Early-season selection does not establish no tanking.
+MLB 7,375, NHL 3,412. Early-season games may still include tanking.
 
 PICK VALUES
 pick-values.csv: 92 values, normalized to pick 1 = 1.
@@ -56,11 +56,10 @@ https://blogs.fangraphs.com/an-update-on-how-to-value-draft-picks/
 NHL: Michael Schuckers, 2016 Draft Pick Value Chart, slots 1-32 divided by
 1000; first-seven-season time-on-ice proxy, including historical slots 31-32.
 https://www.statsportsconsulting.com/wp-content/uploads/DraftPickValueChart2016_Schuckers.pdf
-These are historical valuation inputs, not newly estimated trade prices.
+Valuations are held fixed at the published estimates.
 
-NBA SOURCE LICENSE
-The following upstream notice applies to the NBA source, not the MLB/NHL
-sources or this project's original code.
+NBA DATA LICENSE
+License supplied with Neil Paine's NBA archive:
 
 MIT License
 
