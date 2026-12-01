@@ -17,10 +17,10 @@ python simulate.py --calibration build/calibration.json --output build/recompute
 python plot.py --results build/recomputed --output build/figures
 ```
 
-Figures are saved as PDF, PNG, SVG, and CSV in `build/figures`.
+Plots and CSV tables are saved in `build/figures`. Plots use PDF, PNG, and SVG.
 The full run uses 300,000 seasons and 10,000 strength profiles for the bounds.
-The run saves checkpoints and can be resumed with the same command.
-Use a fresh output directory after changing code, data, or run settings.
+Rerun the same command to resume an interrupted run.
+Use a new output directory after changing code, data, or run settings.
 
 For a quick check after calibration (2,000 seasons, 32 bound profiles):
 
@@ -47,15 +47,17 @@ cc -O3 -shared -fPIC pava_batch.c -o build/pava_batch.so
 | MLB single pick and full draft | 30 teams; 6 games per pair (174 per team) |
 | NHL single pick and full draft | 32 teams; 3 games per pair (93 per team) |
 
-Single-pick accuracy measures selection of the weakest team. Full-draft accuracy
-uses normalized pick values and strength-rank weights proportional to
-`exp(-(r-1)/5)`. Lottery comparisons use the paper's simplified rank models.
-Results are Monte Carlo estimates. Add `--bands` to the plotting command for
-pointwise intervals; these measure simulation error with calibration and
-valuations held fixed.
+Single-pick accuracy is the probability of selecting the weakest team.
+Full-draft accuracy is a weighted sum of expected pick values. Pick 1 has value 1.
+The weights sum to 1 and are proportional to `exp(-(r-1)/5)`, where `r` is
+strength rank, starting with the weakest team. Lottery comparisons use the
+paper's simplified rank models.
+
+Add `--bands` to the plotting command to show confidence intervals. These measure
+simulation error only. Calibration and pick values are held fixed.
 
 ## Data
 
 `data/` contains NBA, MLB, and NHL game outcomes and normalized pick values.
 [Source notes](data/source.txt) list the data sources, selection rules, checksums,
-and NBA data license. Simulation outputs are generated locally.
+and NBA data license.
